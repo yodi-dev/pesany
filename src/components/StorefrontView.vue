@@ -1,7 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue';
 import {
-  Search,
   Clock,
   MapPin,
   ShoppingBag,
@@ -17,19 +16,11 @@ const emit = defineEmits(['select-product', 'open-cart', 'item-added']);
 const { state, cartCount, cartSubtotal, addToCart } = usePesanyStore();
 
 const activeCategory = ref('all');
-const searchQuery = ref('');
 
 const filteredProducts = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase();
-  return state.products.filter((prod) => {
-    const matchCategory =
-      activeCategory.value === 'all' || prod.categoryId === activeCategory.value;
-    const matchSearch =
-      !q ||
-      prod.name.toLowerCase().includes(q) ||
-      prod.description.toLowerCase().includes(q);
-    return matchCategory && matchSearch;
-  });
+  return state.products.filter(
+    (prod) => activeCategory.value === 'all' || prod.categoryId === activeCategory.value
+  );
 });
 
 function quickAdd(product) {
@@ -79,21 +70,6 @@ function quickAdd(product) {
         </span>
       </div>
     </section>
-
-    <!-- Search Bar -->
-    <search>
-      <div class="relative">
-        <Search class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-400" aria-hidden="true" />
-        <label for="menu-search" class="sr-only">Cari menu makanan</label>
-        <input
-          id="menu-search"
-          v-model="searchQuery"
-          type="search"
-          placeholder="Cari dimsum, mie nyemek, cake ultah..."
-          class="w-full min-h-12 rounded-2xl border border-stone-200 bg-white pl-10 pr-4 text-sm text-stone-900 shadow-xs placeholder:text-stone-400 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-600/20"
-        />
-      </div>
-    </search>
 
       <!-- Closed Store Notice -->
       <div

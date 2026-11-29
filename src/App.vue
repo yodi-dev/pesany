@@ -8,6 +8,7 @@ import CartCheckoutModal from './components/CartCheckoutModal.vue';
 import { usePesanyStore } from './store/usePesanyStore';
 
 const { state, cartCount, addToCart } = usePesanyStore();
+const appVersion = __APP_VERSION__;
 
 const mode = ref('storefront'); // 'storefront' | 'owner'
 const selectedProduct = ref(null);
@@ -141,6 +142,7 @@ function handleAddToCart(payload) {
         >
           Awanbeo
         </a>
+        <span class="text-stone-400">• v{{ appVersion }}</span>
       </p>
     </footer>
 
