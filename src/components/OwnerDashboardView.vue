@@ -1,0 +1,578 @@
+<script setup>
+import { ref, computed, reactive } from 'vue';
+import {
+  ClipboardList,
+  UtensilsCrossed,
+  Settings,
+  MessageCircle,
+  MapPin,
+  Clock,
+  Check,
+  Truck,
+  ChefHat,
+  XCircle,
+  Plus,
+  Trash2,
+  RotateCcw,
+  Store,
+} from '@lucide/vue';
+import { usePesanyStore } from '../store/usePesanyStore';
+import { formatRupiah, formatDateTime, buildCustomerChatUrl } from '../utils/format';
+
+const {
+  state,
+  updateOrderStatus,
+  toggleProductAvailability,
+  addProduct,
+  deleteProduct,
+  resetDemoData,
+} = usePesanyStore();
+
+const activeTab = ref('orders'); // 'orders' | 'menu' | 'settings'
+const statusFilter = ref('all');
+const showAddProduct = ref(false);
+const confirmDeleteId = ref(null);
+
+const newProduct = reactive({
+  name: '',
+  categoryId: 'dimsum',
+  price: '',
+  description: '',
+  emoji: '🥟',
+  isPreOrder: false,
+  minPoDays: 1,
+});
+
+const statusMeta = {
+  pending: { label: 'Menunggu', badge: 'bg-amber-100 text-amber-800' },
+  processing: { label: 'Diproses', badge: 'bg-blue-100 text-blue-800' },
+  delivering: { label: 'Diantar', badge: 'bg-purple-100 text-purple-800' },
+  completed: { label: 'Selesai', badge: 'bg-green-100 text-green-800' },
+  cancelled: { label: 'Dibatalkan', badge: 'bg-stone-200 text-stone-600' },
+};
+
+const nextStatusAction = {
+  pending: { next: 'processing', label: 'Terima & Proses', icon: ChefHat },
+  processing: { next: 'delivering', label: 'Antar Sekarang', icon: Truck },
+  delivering: { next: 'completed', label: 'Tandai Selesai', icon: Check },
+};
+
+const filteredOrders = computed(() => {
+  if (statusFilter.value === 'all') return state.orders;
+  return state.orders.filter((o) => o.status === statusFilter.value);
+});
+
+const stats = computed(() => {
+  const activeCount = state.orders.filter((o) =>
+    ['pending', 'processing', 'delivering'].includes(o.status)
+  ).length;
+  const revenue = state.orders
+    .filter((o) => o.status !== 'cancelled')
+    .reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+  return {
+    total: state.orders.length,
+    activeCount,
+    revenue,
+  };
+});
+
+function handleCreateProduct() {
+  if (!newProduct.name.trim() || !newProduct.price) return;
+  addProduct(newProduct);
+  newProduct.name = '';
+  newProduct.price = '';
+  newProduct.description = '';
+  newProduct.emoji = '🥟';
+  newProduct.isPreOrder = false;
+  showAddProduct.value = false;
+}
+</script>
+
+<template>
+  <div class="mx-auto max-w-4xl px-4 py-5 space-y-5 pb-16">
+    <!-- Top Summary -->
+    <div class="grid grid-cols-3 gap-3">
+      <div class="rounded-2xl bg-white border border-stone-200 p-3.5 shadow-xs">
+        <p class="text-xs font-medium text-stone-500">Total Pesanan</p>
+        <p class="mt-1 text-xl sm:text-2xl font-extrabold text-stone-900 tabular-nums">
+          {{ stats.total }}
+        </p>
+      </div>
+      <div class="rounded-2xl bg-red-50 border border-red-200 p-3.5 shadow-xs">
+        <p class="text-xs font-medium text-red-700">Perlu Diproses</p>
+        <p class="mt-1 text-xl sm:text-2xl font-extrabold text-red-600 tabular-nums">
+          {{ stats.activeCount }}
+        </p>
+      </div>
+      <div class="rounded-2xl bg-white border border-stone-200 p-3.5 shadow-xs">
+        <p class="text-xs font-medium text-stone-500">Estimasi Omzet</p>
+        <p class="mt-1 text-base sm:text-xl font-extrabold text-stone-900 tabular-nums truncate">
+          {{ formatRupiah(stats.revenue) }}
+        </p>
+      </div>
+    </div>
+
+    <!-- Admin Navigation Tabs -->
+    <div class="grid grid-cols-3 gap-2 rounded-2xl bg-stone-200/70 p-1.5">
+      <button
+        type="button"
+        class="flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold transition cursor-pointer"
+        :class="
+          activeTab === 'orders'
+            ? 'bg-white text-red-600 shadow-xs'
+            : 'text-stone-600 hover:text-stone-900'
+        "
+        @click="activeTab = 'orders'"
+      >
+        <ClipboardList class="w-4 h-4" />
+        <span>Pesanan</span>
+      </button>
+      <button
+        type="button"
+        class="flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold transition cursor-pointer"
+        :class="
+          activeTab === 'menu'
+            ? 'bg-white text-red-600 shadow-xs'
+            : 'text-stone-600 hover:text-stone-900'
+        "
+        @click="activeTab = 'menu'"
+      >
+        <UtensilsCrossed class="w-4 h-4" />
+        <span>Kelola Menu</span>
+      </button>
+      <button
+        type="button"
+        class="flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold transition cursor-pointer"
+        :class="
+          activeTab === 'settings'
+            ? 'bg-white text-red-600 shadow-xs'
+            : 'text-stone-600 hover:text-stone-900'
+        "
+        @click="activeTab = 'settings'"
+      >
+        <Settings class="w-4 h-4" />
+        <span>Toko</span>
+      </button>
+    </div>
+
+    <!-- TAB 1: ORDERS -->
+    <section v-if="activeTab === 'orders'" class="space-y-4">
+      <!-- Status Filter Pills -->
+      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        <button
+          v-for="tab in [
+            { id: 'all', label: 'Semua' },
+            { id: 'pending', label: 'Menunggu' },
+            { id: 'processing', label: 'Diproses' },
+            { id: 'delivering', label: 'Diantar' },
+            { id: 'completed', label: 'Selesai' },
+          ]"
+          :key="tab.id"
+          type="button"
+          class="shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition cursor-pointer"
+          :class="
+            statusFilter === tab.id
+              ? 'bg-red-600 text-white'
+              : 'bg-white text-stone-700 border border-stone-200 hover:bg-stone-50'
+          "
+          @click="statusFilter = tab.id"
+        >
+          {{ tab.label }}
+        </button>
+      </div>
+
+      <div
+        v-if="filteredOrders.length === 0"
+        class="rounded-2xl bg-white border border-stone-200 p-10 text-center text-sm text-stone-500"
+      >
+        Belum ada pesanan pada filter ini.
+      </div>
+
+      <div v-else class="space-y-3.5">
+        <article
+          v-for="order in filteredOrders"
+          :key="order.id"
+          class="rounded-2xl bg-white border border-stone-200 p-4 shadow-xs space-y-3.5"
+        >
+          <!-- Order Header -->
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="font-extrabold text-sm text-red-600">{{ order.orderCode }}</span>
+                <span class="text-xs text-stone-400">•</span>
+                <span class="text-xs text-stone-500">{{ formatDateTime(order.createdAt) }}</span>
+              </div>
+              <h2 class="text-base font-bold text-stone-900 mt-0.5">
+                {{ order.customerName }}
+                <span class="text-xs font-normal text-stone-500">({{ order.customerWa }})</span>
+              </h2>
+            </div>
+
+            <span
+              class="rounded-full px-3 py-1 text-xs font-bold"
+              :class="statusMeta[order.status]?.badge || 'bg-stone-100 text-stone-700'"
+            >
+              {{ statusMeta[order.status]?.label || order.status }}
+            </span>
+          </div>
+
+          <!-- Delivery & Schedule Info -->
+          <div class="rounded-xl bg-stone-50 border border-stone-200/80 p-3 text-xs space-y-1.5">
+            <div class="flex items-start gap-2">
+              <MapPin class="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <div>
+                <p v-if="order.deliveryType === 'pickup'" class="font-bold text-stone-800">
+                  Ambil Sendiri di Toko
+                </p>
+                <template v-else>
+                  <p class="font-bold text-stone-800">{{ order.addressDetail }}</p>
+                  <p v-if="order.addressLandmark" class="text-stone-600">
+                    Patokan: <span class="font-semibold text-stone-800">{{ order.addressLandmark }}</span>
+                  </p>
+                </template>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 text-stone-600">
+              <Clock class="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                Jadwal:
+                <strong class="text-stone-800">
+                  {{ order.scheduleType === 'scheduled' ? order.scheduledAt : 'Kirim Sekarang' }}
+                </strong>
+                • {{ order.paymentMethod }}
+              </span>
+            </div>
+          </div>
+
+          <!-- Order Items -->
+          <ul class="space-y-1.5 text-sm border-t border-stone-100 pt-2.5">
+            <li
+              v-for="(item, idx) in order.items"
+              :key="idx"
+              class="flex items-start justify-between gap-2"
+            >
+              <div>
+                <span class="font-bold text-stone-800">{{ item.qty }}x</span>
+                <span class="font-medium text-stone-800"> {{ item.productName }}</span>
+                <span v-if="item.variantName" class="text-xs text-stone-500"> ({{ item.variantName }})</span>
+                <p v-if="item.notes" class="text-xs text-amber-700">Catatan: {{ item.notes }}</p>
+              </div>
+              <span class="font-semibold text-stone-800 tabular-nums shrink-0">
+                {{ formatRupiah(item.unitPrice * item.qty) }}
+              </span>
+            </li>
+          </ul>
+
+          <p
+            v-if="order.notes"
+            class="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900"
+          >
+            <strong>Catatan Pelanggan:</strong> {{ order.notes }}
+          </p>
+
+          <!-- Total & Actions -->
+          <div class="pt-2 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2.5">
+            <div>
+              <p class="text-xs text-stone-500">Total Tagihan</p>
+              <p class="text-base font-extrabold text-red-600 tabular-nums">
+                {{ formatRupiah(order.totalAmount) }}
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <a
+                :href="buildCustomerChatUrl(order, state.store)"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="min-h-10 inline-flex items-center gap-1.5 rounded-xl bg-green-600 px-3 py-2 text-xs font-bold text-white hover:bg-green-700 transition"
+              >
+                <MessageCircle class="w-4 h-4" />
+                Chat WA
+              </a>
+
+              <button
+                v-if="nextStatusAction[order.status]"
+                type="button"
+                class="min-h-10 inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-700 transition cursor-pointer"
+                @click="updateOrderStatus(order.id, nextStatusAction[order.status].next)"
+              >
+                <component :is="nextStatusAction[order.status].icon" class="w-4 h-4" />
+                {{ nextStatusAction[order.status].label }}
+              </button>
+
+              <button
+                v-if="['pending', 'processing'].includes(order.status)"
+                type="button"
+                aria-label="Batalkan pesanan"
+                class="min-h-10 inline-flex items-center gap-1 rounded-xl border border-stone-200 px-3 py-2 text-xs font-semibold text-stone-600 hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition cursor-pointer"
+                @click="updateOrderStatus(order.id, 'cancelled')"
+              >
+                <XCircle class="w-4 h-4" />
+                Batal
+              </button>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- TAB 2: KELOLA MENU -->
+    <section v-else-if="activeTab === 'menu'" class="space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-bold text-stone-900">Daftar Menu ({{ state.products.length }})</h2>
+        <button
+          type="button"
+          class="min-h-10 inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-700 transition cursor-pointer"
+          @click="showAddProduct = !showAddProduct"
+        >
+          <Plus class="w-4 h-4" />
+          {{ showAddProduct ? 'Tutup Form' : 'Tambah Menu' }}
+        </button>
+      </div>
+
+      <!-- Form Tambah Menu -->
+      <form
+        v-if="showAddProduct"
+        class="rounded-2xl bg-white border border-red-200 p-4 space-y-3 shadow-xs"
+        @submit.prevent="handleCreateProduct"
+      >
+        <h3 class="text-sm font-bold text-stone-900">Menu Baru</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="new-name" class="block text-xs font-semibold text-stone-700 mb-1">Nama Menu</label>
+            <input
+              id="new-name"
+              v-model="newProduct.name"
+              type="text"
+              required
+              placeholder="Contoh: Dimsum Nori"
+              class="w-full min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label for="new-price" class="block text-xs font-semibold text-stone-700 mb-1">Harga (Rp)</label>
+            <input
+              id="new-price"
+              v-model="newProduct.price"
+              type="text"
+              inputmode="numeric"
+              required
+              placeholder="15000"
+              class="w-full min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label for="new-cat" class="block text-xs font-semibold text-stone-700 mb-1">Kategori</label>
+            <select
+              id="new-cat"
+              v-model="newProduct.categoryId"
+              class="w-full min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white"
+            >
+              <option value="dimsum">Dimsum</option>
+              <option value="mie">Mie</option>
+              <option value="donat">Donat</option>
+              <option value="custom">Paket & Custom</option>
+            </select>
+          </div>
+          <div>
+            <label for="new-emoji" class="block text-xs font-semibold text-stone-700 mb-1">Ikon Emoji</label>
+            <input
+              id="new-emoji"
+              v-model="newProduct.emoji"
+              type="text"
+              class="w-full min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+            />
+          </div>
+        </div>
+        <div>
+          <label for="new-desc" class="block text-xs font-semibold text-stone-700 mb-1">Deskripsi Singkat</label>
+          <input
+            id="new-desc"
+            v-model="newProduct.description"
+            type="text"
+            placeholder="Isi ayam udang dibalut rumput laut..."
+            class="w-full min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+          />
+        </div>
+        <label class="inline-flex items-center gap-2 text-xs font-semibold text-stone-700 cursor-pointer">
+          <input v-model="newProduct.isPreOrder" type="checkbox" class="accent-red-600 w-4 h-4" />
+          Menu Pre-Order (PO / Custom)
+        </label>
+        <div class="pt-1">
+          <button
+            type="submit"
+            class="min-h-10 rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700 cursor-pointer"
+          >
+            Simpan Menu
+          </button>
+        </div>
+      </form>
+
+      <!-- Product List -->
+      <div class="space-y-2.5">
+        <div
+          v-for="prod in state.products"
+          :key="prod.id"
+          class="flex items-center justify-between gap-3 rounded-2xl bg-white border border-stone-200 p-3.5"
+        >
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="text-2xl shrink-0" aria-hidden="true">{{ prod.emoji }}</span>
+            <div class="min-w-0">
+              <p class="font-bold text-sm text-stone-900 truncate">{{ prod.name }}</p>
+              <p class="text-xs text-stone-500 tabular-nums">
+                {{ formatRupiah(prod.price) }}
+                <span v-if="prod.isPreOrder" class="ml-1 text-amber-700 font-semibold">• PO</span>
+              </p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              class="min-h-9 rounded-xl px-3 py-1.5 text-xs font-bold transition cursor-pointer"
+              :class="
+                prod.isAvailable
+                  ? 'bg-green-100 text-green-800 hover:bg-green-200'
+                  : 'bg-stone-200 text-stone-600 hover:bg-stone-300'
+              "
+              @click="toggleProductAvailability(prod.id)"
+            >
+              {{ prod.isAvailable ? 'Tersedia' : 'Habis' }}
+            </button>
+            <button
+              v-if="confirmDeleteId !== prod.id"
+              type="button"
+              aria-label="Hapus menu"
+              class="flex h-9 w-9 items-center justify-center rounded-xl text-stone-400 hover:bg-red-50 hover:text-red-600 transition cursor-pointer"
+              @click="confirmDeleteId = prod.id"
+            >
+              <Trash2 class="w-4 h-4" aria-hidden="true" />
+            </button>
+            <div v-else class="flex items-center gap-1">
+              <button
+                type="button"
+                class="min-h-9 rounded-xl bg-red-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-red-700 cursor-pointer"
+                @click="deleteProduct(prod.id); confirmDeleteId = null"
+              >
+                Hapus
+              </button>
+              <button
+                type="button"
+                class="min-h-9 rounded-xl border border-stone-200 px-2.5 py-1 text-xs font-semibold text-stone-600 hover:bg-stone-50 cursor-pointer"
+                @click="confirmDeleteId = null"
+              >
+                Batal
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: PENGATURAN TOKO -->
+    <section v-else class="space-y-4">
+      <div class="rounded-2xl bg-white border border-stone-200 p-5 space-y-4">
+        <div class="flex items-center justify-between gap-4 pb-3 border-b border-stone-100">
+          <div class="flex items-center gap-3">
+            <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-red-50 text-red-600">
+              <Store class="w-5 h-5" />
+            </div>
+            <div>
+              <h2 class="text-sm font-bold text-stone-900">Status Operasional Toko</h2>
+              <p class="text-xs text-stone-500">Matikan sementara jika sedang libur atau kehabisan bahan</p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            class="min-h-10 rounded-xl px-4 py-2 text-xs font-extrabold transition cursor-pointer"
+            :class="
+              state.store.isOpen
+                ? 'bg-green-600 text-white hover:bg-green-700'
+                : 'bg-stone-300 text-stone-800 hover:bg-stone-400'
+            "
+            @click="state.store.isOpen = !state.store.isOpen"
+          >
+            {{ state.store.isOpen ? 'TOKO BUKA' : 'TOKO TUTUP' }}
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="space-y-1">
+            <label for="set-name" class="block text-xs font-bold text-stone-700">Nama Usaha</label>
+            <input
+              id="set-name"
+              v-model="state.store.name"
+              type="text"
+              class="w-full min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div class="space-y-1">
+            <label for="set-wa" class="block text-xs font-bold text-stone-700">Nomor WA Penerima Order</label>
+            <input
+              id="set-wa"
+              v-model="state.store.waNumber"
+              type="tel"
+              inputmode="tel"
+              class="w-full min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div class="space-y-1">
+            <label for="set-hours" class="block text-xs font-bold text-stone-700">Jam Buka</label>
+            <input
+              id="set-hours"
+              v-model="state.store.openHours"
+              type="text"
+              class="w-full min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div class="space-y-1">
+            <label for="set-delivery" class="block text-xs font-bold text-stone-700">Skema Ongkos Kirim</label>
+            <select
+              id="set-delivery"
+              v-model="state.store.deliveryMode"
+              class="w-full min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white"
+            >
+              <option value="included">Gratis / Sudah Termasuk di Harga</option>
+              <option value="flat">Ongkir Flat</option>
+              <option value="wa_confirm">Konfirmasi Ongkir via WA</option>
+            </select>
+          </div>
+        </div>
+
+        <div v-if="state.store.deliveryMode === 'flat'" class="space-y-1 max-w-xs">
+          <label for="set-fee" class="block text-xs font-bold text-stone-700">Nominal Ongkir Flat (Rp)</label>
+          <input
+            id="set-fee"
+            v-model.number="state.store.flatDeliveryFee"
+            type="text"
+            inputmode="numeric"
+            class="w-full min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+          />
+        </div>
+
+        <div class="space-y-1">
+          <label for="set-pay" class="block text-xs font-bold text-stone-700">Info Rekening / QRIS</label>
+          <input
+            id="set-pay"
+            v-model="state.store.paymentNote"
+            type="text"
+            class="w-full min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+          />
+        </div>
+      </div>
+
+      <div class="flex justify-end">
+        <button
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
+          @click="resetDemoData"
+        >
+          <RotateCcw class="w-4 h-4" />
+          Reset Data Demo ke Awal
+        </button>
+      </div>
+    </section>
+  </div>
+</template>
