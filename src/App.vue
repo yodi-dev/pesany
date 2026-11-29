@@ -130,7 +130,7 @@ function handleAddToCart(payload) {
       :class="mode === 'storefront' && cartCount > 0 ? 'pb-24' : 'pb-6'"
     >
       <p class="inline-flex flex-wrap items-center justify-center gap-1">
-        <span>Pesany by Awanbeo • Crafted with</span>
+        <span>Crafted with</span>
         <Heart class="w-3.5 h-3.5 text-red-600 fill-red-600 inline" aria-label="love" />
         <span>by</span>
         <a
@@ -141,7 +141,6 @@ function handleAddToCart(payload) {
         >
           Awanbeo
         </a>
-        <span>(awanbeo.my.id)</span>
       </p>
     </footer>
 
