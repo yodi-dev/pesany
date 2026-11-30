@@ -1,8 +1,11 @@
 import { reactive, computed, watch } from 'vue';
+import { api } from '../services/api';
 
 const STORAGE_KEY = 'pesany_prototype_v1';
+const DEFAULT_SLUG = 'dapur-mbak-sari';
 
 const defaultStoreSettings = {
+  slug: DEFAULT_SLUG,
   name: 'Dapur Mbak Sari',
   tagline: 'Dimsum, Mie Pedas, Donat & Cake Custom Desa',
   waNumber: '081234567890',
@@ -183,70 +186,6 @@ const defaultOrders = [
       },
     ],
   },
-  {
-    id: 'ord-102',
-    orderCode: '#PSN-002',
-    customerName: 'Mas Bagus',
-    customerWa: '085211223344',
-    deliveryType: 'delivery',
-    addressDetail: 'Dusun Suka Maju RT 04 / RW 02',
-    addressLandmark: 'Depan warung sembako Bu Yanti, pagar hitam',
-    scheduleType: 'now',
-    scheduledAt: '',
-    paymentMethod: 'COD (Bayar di Tempat)',
-    subtotal: 42000,
-    deliveryFee: 0,
-    totalAmount: 42000,
-    notes: '',
-    status: 'delivering',
-    createdAt: new Date(now - 45 * 60 * 1000).toISOString(),
-    items: [
-      {
-        productId: 'prod-dimsum-ori',
-        productName: 'Dimsum Ayam Udang Ori',
-        variantName: 'Isi 10 pcs',
-        unitPrice: 28000,
-        qty: 1,
-        notes: '',
-      },
-      {
-        productId: 'prod-mie-nyemek',
-        productName: 'Mie Nyemek Pedas Manis',
-        variantName: 'Level 3 (Pedas)',
-        unitPrice: 14000,
-        qty: 1,
-        notes: 'Tidak pakai sawi',
-      },
-    ],
-  },
-  {
-    id: 'ord-103',
-    orderCode: '#PSN-003',
-    customerName: 'Bu Ani',
-    customerWa: '087855667788',
-    deliveryType: 'pickup',
-    addressDetail: '',
-    addressLandmark: '',
-    scheduleType: 'now',
-    scheduledAt: '',
-    paymentMethod: 'COD (Bayar di Tempat)',
-    subtotal: 34000,
-    deliveryFee: 0,
-    totalAmount: 34000,
-    notes: 'Diambil anak saya pulang sekolah',
-    status: 'completed',
-    createdAt: new Date(now - 3 * 60 * 60 * 1000).toISOString(),
-    items: [
-      {
-        productId: 'prod-donat-gula',
-        productName: 'Donat Kentang Gula Halus',
-        variantName: 'Box Isi 12',
-        unitPrice: 34000,
-        qty: 1,
-        notes: '',
-      },
-    ],
-  },
 ];
 
 function loadInitialState() {
@@ -255,34 +194,52 @@ function loadInitialState() {
     if (raw) {
       const parsed = JSON.parse(raw);
       return {
+        backendMode: 'checking', // 'checking' | 'cloud' | 'demo'
+        storeLoading: false,
+        ownerAuthenticated: false,
+        ownerLoading: false,
+        ownerError: '',
+        ordersLoading: false,
         store: { ...defaultStoreSettings, ...(parsed.store || {}) },
         categories: parsed.categories?.length ? parsed.categories : defaultCategories,
         products: parsed.products?.length ? parsed.products : defaultProducts,
         cart: Array.isArray(parsed.cart) ? parsed.cart : [],
         orders: Array.isArray(parsed.orders) ? parsed.orders : defaultOrders,
-        orderSeq: parsed.orderSeq || 4,
+        orderSeq: parsed.orderSeq || 2,
       };
     }
   } catch (err) {
     console.warn('Gagal membaca state Pesany dari localStorage:', err);
   }
   return {
+    backendMode: 'checking',
+    storeLoading: false,
+    ownerAuthenticated: false,
+    ownerLoading: false,
+    ownerError: '',
+    ordersLoading: false,
     store: { ...defaultStoreSettings },
     categories: [...defaultCategories],
     products: [...defaultProducts],
     cart: [],
     orders: [...defaultOrders],
-    orderSeq: 4,
+    orderSeq: 2,
   };
 }
 
 const state = reactive(loadInitialState());
 
 watch(
-  () => state,
-  (newVal) => {
+  () => ({
+    cart: state.cart,
+    store: state.store,
+    products: state.products,
+    orders: state.orders,
+    orderSeq: state.orderSeq,
+  }),
+  (val) => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(newVal));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(val));
     } catch (err) {
       console.warn('Gagal menyimpan state Pesany:', err);
     }
@@ -302,6 +259,97 @@ export function usePesanyStore() {
   const hasPreOrderInCart = computed(() =>
     state.cart.some((item) => item.isPreOrder)
   );
+
+  async function loadStorefront(slug = DEFAULT_SLUG) {
+    state.storeLoading = true;
+    try {
+      const data = await api.getStore(slug);
+      state.store = { ...defaultStoreSettings, ...data.store };
+      state.categories = data.categories;
+      state.products = data.products;
+      state.backendMode = 'cloud';
+    } catch (err) {
+      // Fallback gracefully when running Vite-only without Wrangler D1
+      if (!err.status || err.status >= 500 || err.status === 404) {
+        state.backendMode = 'demo';
+      }
+    } finally {
+      state.storeLoading = false;
+    }
+  }
+
+  async function checkOwnerSession() {
+    state.ownerLoading = true;
+    state.ownerError = '';
+    try {
+      const data = await api.getOwnerMe();
+      state.store = { ...defaultStoreSettings, ...data.store };
+      state.products = data.products;
+      state.ownerAuthenticated = true;
+      state.backendMode = 'cloud';
+      await refreshOwnerOrders();
+    } catch (err) {
+      if (err.status === 401) {
+        state.ownerAuthenticated = false;
+        state.backendMode = 'cloud';
+      } else {
+        state.backendMode = 'demo';
+      }
+    } finally {
+      state.ownerLoading = false;
+    }
+  }
+
+  async function loginOwner(pin, slug = state.store.slug || DEFAULT_SLUG) {
+    state.ownerLoading = true;
+    state.ownerError = '';
+    try {
+      if (state.backendMode === 'demo') {
+        if (pin !== '123456') {
+          state.ownerError = 'PIN salah (mode lokal gunakan 123456).';
+          return false;
+        }
+        state.ownerAuthenticated = true;
+        return true;
+      }
+
+      const data = await api.ownerLogin(slug, pin);
+      state.store = { ...defaultStoreSettings, ...data.store };
+      state.ownerAuthenticated = true;
+      await checkOwnerSession();
+      return true;
+    } catch (err) {
+      if (!err.status || err.status >= 500) {
+        state.backendMode = 'demo';
+        if (pin === '123456') {
+          state.ownerAuthenticated = true;
+          return true;
+        }
+      }
+      state.ownerError = err.message || 'PIN salah. Coba lagi.';
+      return false;
+    } finally {
+      state.ownerLoading = false;
+    }
+  }
+
+  async function logoutOwner() {
+    if (state.backendMode === 'cloud') {
+      await api.ownerLogout().catch(() => {});
+    }
+    state.ownerAuthenticated = false;
+  }
+
+  async function refreshOwnerOrders(status = 'all') {
+    if (state.backendMode !== 'cloud' || !state.ownerAuthenticated) return;
+    state.ordersLoading = true;
+    try {
+      const data = await api.getOwnerOrders(status);
+      state.orders = data.orders || [];
+    } finally {
+      state.ordersLoading = false;
+    }
+  }
 
   function addToCart({ product, variant, qty = 1, notes = '' }) {
     const variantId = variant?.id || 'default';
@@ -354,19 +402,8 @@ export function usePesanyStore() {
     state.cart.splice(0, state.cart.length);
   }
 
-  function placeOrder(checkoutData) {
-    const codeNum = String(state.orderSeq).padStart(3, '0');
-    state.orderSeq += 1;
-
-    const deliveryFee =
-      checkoutData.deliveryType === 'delivery' && state.store.deliveryMode === 'flat'
-        ? Number(state.store.flatDeliveryFee || 0)
-        : 0;
-
-    const subtotal = cartSubtotal.value;
-    const newOrder = {
-      id: `ord-${Date.now()}`,
-      orderCode: `#PSN-${codeNum}`,
+  async function placeOrder(checkoutData) {
+    const payload = {
       customerName: checkoutData.customerName.trim(),
       customerWa: checkoutData.customerWa.trim(),
       deliveryType: checkoutData.deliveryType,
@@ -384,15 +421,11 @@ export function usePesanyStore() {
           ? checkoutData.scheduledAt.trim()
           : '',
       paymentMethod: checkoutData.paymentMethod,
-      subtotal,
-      deliveryFee,
-      totalAmount: subtotal + deliveryFee,
       notes: checkoutData.notes.trim(),
-      status: 'pending',
-      createdAt: new Date().toISOString(),
       items: state.cart.map((item) => ({
         productId: item.productId,
         productName: item.productName,
+        variantId: item.variantId,
         variantName: item.variantName,
         unitPrice: item.unitPrice,
         qty: item.qty,
@@ -400,26 +433,79 @@ export function usePesanyStore() {
       })),
     };
 
+    if (state.backendMode === 'cloud') {
+      const data = await api.createOrder(state.store.slug || DEFAULT_SLUG, payload);
+      clearCart();
+      return data.order;
+    }
+
+    // Demo fallback
+    const codeNum = String(state.orderSeq).padStart(3, '0');
+    state.orderSeq += 1;
+    const deliveryFee =
+      payload.deliveryType === 'delivery' && state.store.deliveryMode === 'flat'
+        ? Number(state.store.flatDeliveryFee || 0)
+        : 0;
+    const subtotal = cartSubtotal.value;
+    const newOrder = {
+      id: `ord-${Date.now()}`,
+      orderCode: `#PSN-${codeNum}`,
+      ...payload,
+      subtotal,
+      deliveryFee,
+      totalAmount: subtotal + deliveryFee,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    };
     state.orders.unshift(newOrder);
     clearCart();
     return newOrder;
   }
 
-  function updateOrderStatus(orderId, newStatus) {
+  async function updateOrderStatus(orderId, newStatus) {
     const order = state.orders.find((o) => o.id === orderId);
-    if (order) {
-      order.status = newStatus;
+    if (!order) return;
+    const prev = order.status;
+    order.status = newStatus;
+    if (state.backendMode === 'cloud') {
+      try {
+        await api.updateOrderStatus(orderId, newStatus);
+      } catch (err) {
+        order.status = prev;
+        throw err;
+      }
     }
   }
 
-  function toggleProductAvailability(productId) {
+  async function toggleProductAvailability(productId) {
     const prod = state.products.find((p) => p.id === productId);
-    if (prod) {
-      prod.isAvailable = !prod.isAvailable;
+    if (!prod) return;
+    prod.isAvailable = !prod.isAvailable;
+    if (state.backendMode === 'cloud') {
+      try {
+        await api.updateProduct(productId, { isAvailable: prod.isAvailable });
+      } catch (err) {
+        prod.isAvailable = !prod.isAvailable;
+        throw err;
+      }
     }
   }
 
-  function addProduct(productInput) {
+  async function addProduct(productInput) {
+    if (state.backendMode === 'cloud') {
+      const data = await api.createProduct({
+        name: productInput.name.trim(),
+        categoryId: productInput.categoryId || 'dimsum',
+        price: Number(productInput.price) || 0,
+        description: productInput.description.trim(),
+        emoji: productInput.emoji || '🥟',
+        isPreOrder: Boolean(productInput.isPreOrder),
+        minPoDays: Number(productInput.minPoDays || 1),
+      });
+      state.products.unshift(data.product);
+      return;
+    }
+
     state.products.unshift({
       id: `prod-${Date.now()}`,
       categoryId: productInput.categoryId || 'dimsum',
@@ -435,9 +521,34 @@ export function usePesanyStore() {
     });
   }
 
-  function deleteProduct(productId) {
+  async function deleteProduct(productId) {
     const idx = state.products.findIndex((p) => p.id === productId);
-    if (idx !== -1) state.products.splice(idx, 1);
+    if (idx === -1) return;
+    const removed = state.products.splice(idx, 1)[0];
+    if (state.backendMode === 'cloud') {
+      try {
+        await api.deleteProduct(productId);
+      } catch (err) {
+        state.products.splice(idx, 0, removed);
+        throw err;
+      }
+    }
+  }
+
+  async function saveStoreSettings() {
+    if (state.backendMode === 'cloud') {
+      await api.updateStore({
+        name: state.store.name,
+        tagline: state.store.tagline,
+        waNumber: state.store.waNumber,
+        isOpen: state.store.isOpen,
+        openHours: state.store.openHours,
+        areaNote: state.store.areaNote,
+        deliveryMode: state.store.deliveryMode,
+        flatDeliveryFee: state.store.flatDeliveryFee,
+        paymentNote: state.store.paymentNote,
+      });
+    }
   }
 
   function resetDemoData() {
@@ -456,6 +567,11 @@ export function usePesanyStore() {
     cartCount,
     cartSubtotal,
     hasPreOrderInCart,
+    loadStorefront,
+    checkOwnerSession,
+    loginOwner,
+    logoutOwner,
+    refreshOwnerOrders,
     addToCart,
     updateCartQty,
     removeFromCart,
@@ -465,6 +581,7 @@ export function usePesanyStore() {
     toggleProductAvailability,
     addProduct,
     deleteProduct,
+    saveStoreSettings,
     resetDemoData,
   };
 }

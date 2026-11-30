@@ -1,0 +1,623 @@
+import { Hono } from 'hono';
+import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+
+const app = new Hono();
+
+const DEFAULT_SLUG = 'dapur-mbak-sari';
+const SESSION_COOKIE = 'pesany_session';
+const VALID_STATUSES = new Set([
+  'pending',
+  'processing',
+  'delivering',
+  'completed',
+  'cancelled',
+]);
+
+async function sha256Hex(text) {
+  const data = new TextEncoder().encode(text);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function getHmacKey(secret) {
+  const enc = new TextEncoder().encode(secret || 'pesany-dev-secret-change-in-production');
+  return crypto.subtle.importKey(
+    'raw',
+    enc,
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign', 'verify']
+  );
+}
+
+async function signSessionToken(payload, secret) {
+  const key = await getHmacKey(secret);
+  const body = btoa(JSON.stringify(payload));
+  const sigBuf = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body));
+  const sig = btoa(String.fromCharCode(...new Uint8Array(sigBuf)));
+  return `${body}.${sig}`;
+}
+
+async function verifySessionToken(token, secret) {
+  if (!token || !token.includes('.')) return null;
+  const [body, sig] = token.split('.');
+  try {
+    const key = await getHmacKey(secret);
+    const sigBytes = Uint8Array.from(atob(sig), (c) => c.charCodeAt(0));
+    const valid = await crypto.subtle.verify(
+      'HMAC',
+      key,
+      sigBytes,
+      new TextEncoder().encode(body)
+    );
+    if (!valid) return null;
+    const parsed = JSON.parse(atob(body));
+    if (!parsed.exp || Date.now() > parsed.exp) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function mapStorePublic(row) {
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    tagline: row.tagline,
+    waNumber: row.wa_number,
+    isOpen: Boolean(row.is_open),
+    openHours: row.open_hours,
+    areaNote: row.area_note,
+    deliveryMode: row.delivery_mode,
+    flatDeliveryFee: Number(row.flat_delivery_fee || 0),
+    paymentNote: row.payment_note,
+  };
+}
+
+function mapProduct(row) {
+  let variants = [];
+  try {
+    variants = JSON.parse(row.variants_json || '[]');
+  } catch {
+    variants = [];
+  }
+  return {
+    id: row.id,
+    categoryId: row.category_id,
+    name: row.name,
+    description: row.description,
+    price: Number(row.price),
+    emoji: row.emoji || '🍽️',
+    bgClass: row.bg_class || 'from-red-50 to-orange-50',
+    imageUrl: row.image_url || '',
+    isAvailable: Boolean(row.is_available),
+    isPreOrder: Boolean(row.is_preorder),
+    minPoDays: Number(row.min_po_days || 0),
+    variants,
+  };
+}
+
+// ==========================================
+// PUBLIC STOREFRONT API
+// ==========================================
+
+async function handleGetStore(c, slug) {
+  const storeRow = await c.env.DB.prepare(
+    'SELECT * FROM stores WHERE slug = ? LIMIT 1'
+  )
+    .bind(slug)
+    .first();
+
+  if (!storeRow) {
+    return c.json({ error: 'Toko tidak ditemukan.' }, 404);
+  }
+
+  const [catRes, prodRes] = await Promise.all([
+    c.env.DB.prepare(
+      'SELECT id, name, sort_order FROM categories WHERE store_id = ? ORDER BY sort_order ASC'
+    )
+      .bind(storeRow.id)
+      .all(),
+    c.env.DB.prepare(
+      'SELECT * FROM products WHERE store_id = ? ORDER BY created_at DESC'
+    )
+      .bind(storeRow.id)
+      .all(),
+  ]);
+
+  const categories = [
+    { id: 'all', name: 'Semua' },
+    ...(catRes.results || []).map((r) => ({ id: r.id, name: r.name })),
+  ];
+
+  const products = (prodRes.results || []).map(mapProduct);
+
+  c.header('Cache-Control', 'public, max-age=60, s-maxage=300');
+  return c.json({
+    store: mapStorePublic(storeRow),
+    categories,
+    products,
+  });
+}
+
+app.get('/api/store', (c) => handleGetStore(c, DEFAULT_SLUG));
+app.get('/api/store/:slug', (c) => handleGetStore(c, c.req.param('slug')));
+
+async function handleCreateOrder(c, slug) {
+  const body = await c.req.json().catch(() => null);
+  if (!body || !Array.isArray(body.items) || body.items.length === 0) {
+    return c.json({ error: 'Keranjang pesanan tidak boleh kosong.' }, 400);
+  }
+
+  const customerName = String(body.customerName || '').trim();
+  const customerWa = String(body.customerWa || '').trim();
+  const deliveryType = body.deliveryType === 'pickup' ? 'pickup' : 'delivery';
+  const addressDetail =
+    deliveryType === 'delivery' ? String(body.addressDetail || '').trim() : '';
+  const addressLandmark =
+    deliveryType === 'delivery' ? String(body.addressLandmark || '').trim() : '';
+
+  if (!customerName || !customerWa) {
+    return c.json({ error: 'Nama dan nomor WhatsApp wajib diisi.' }, 400);
+  }
+  if (deliveryType === 'delivery' && !addressDetail) {
+    return c.json({ error: 'Alamat pengantaran wajib diisi.' }, 400);
+  }
+
+  const storeRow = await c.env.DB.prepare(
+    'SELECT * FROM stores WHERE slug = ? LIMIT 1'
+  )
+    .bind(slug)
+    .first();
+
+  if (!storeRow) {
+    return c.json({ error: 'Toko tidak ditemukan.' }, 404);
+  }
+  if (!storeRow.is_open) {
+    return c.json({ error: 'Maaf, toko sedang tutup sementara.' }, 400);
+  }
+
+  const prodRes = await c.env.DB.prepare(
+    'SELECT * FROM products WHERE store_id = ?'
+  )
+    .bind(storeRow.id)
+    .all();
+
+  const productMap = new Map(
+    (prodRes.results || []).map((p) => [p.id, mapProduct(p)])
+  );
+
+  // Compute prices strictly on the server
+  const verifiedItems = [];
+  let subtotal = 0;
+
+  for (const reqItem of body.items) {
+    const product = productMap.get(reqItem.productId);
+    if (!product || !product.isAvailable) {
+      return c.json(
+        { error: `Menu "${reqItem.productName || reqItem.productId}" sedang tidak tersedia.` },
+        400
+      );
+    }
+
+    const qty = Math.max(1, Math.min(99, Number(reqItem.qty) || 1));
+    let unitPrice = product.price;
+    let variantName = '';
+
+    if (reqItem.variantId && reqItem.variantId !== 'default' && product.variants.length > 0) {
+      const matchedVar = product.variants.find((v) => v.id === reqItem.variantId);
+      if (matchedVar) {
+        unitPrice = Number(matchedVar.price);
+        variantName = matchedVar.name;
+      }
+    }
+
+    subtotal += unitPrice * qty;
+    verifiedItems.push({
+      id: `oi-${crypto.randomUUID().slice(0, 8)}`,
+      productId: product.id,
+      productName: product.name,
+      variantName,
+      unitPrice,
+      qty,
+      notes: String(reqItem.notes || '').trim().slice(0, 300),
+    });
+  }
+
+  const deliveryFee =
+    deliveryType === 'delivery' && storeRow.delivery_mode === 'flat'
+      ? Number(storeRow.flat_delivery_fee || 0)
+      : 0;
+  const totalAmount = subtotal + deliveryFee;
+
+  const nextSeq = Number(storeRow.order_seq || 1);
+  const orderCode = `#PSN-${String(nextSeq).padStart(3, '0')}`;
+  const orderId = `ord-${crypto.randomUUID().slice(0, 12)}`;
+  const createdAt = new Date().toISOString();
+
+  const scheduleType = body.scheduleType === 'scheduled' ? 'scheduled' : 'now';
+  const scheduledAt =
+    scheduleType === 'scheduled' ? String(body.scheduledAt || '').trim() : '';
+  const paymentMethod = String(body.paymentMethod || 'COD (Bayar di Tempat)').trim();
+  const notes = String(body.notes || '').trim().slice(0, 500);
+
+  const statements = [
+    c.env.DB.prepare('UPDATE stores SET order_seq = order_seq + 1 WHERE id = ?').bind(
+      storeRow.id
+    ),
+    c.env.DB.prepare(
+      `INSERT INTO orders (
+        id, store_id, order_code, customer_name, customer_wa,
+        delivery_type, address_detail, address_landmark,
+        schedule_type, scheduled_at, payment_method,
+        subtotal, delivery_fee, total_amount, notes, status, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`
+    ).bind(
+      orderId,
+      storeRow.id,
+      orderCode,
+      customerName,
+      customerWa,
+      deliveryType,
+      addressDetail,
+      addressLandmark,
+      scheduleType,
+      scheduledAt,
+      paymentMethod,
+      subtotal,
+      deliveryFee,
+      totalAmount,
+      notes,
+      createdAt
+    ),
+    ...verifiedItems.map((item) =>
+      c.env.DB.prepare(
+        `INSERT INTO order_items (
+          id, order_id, product_id, product_name, variant_name, unit_price, qty, notes
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        item.id,
+        orderId,
+        item.productId,
+        item.productName,
+        item.variantName,
+        item.unitPrice,
+        item.qty,
+        item.notes
+      )
+    ),
+  ];
+
+  await c.env.DB.batch(statements);
+
+  return c.json(
+    {
+      order: {
+        id: orderId,
+        orderCode,
+        customerName,
+        customerWa,
+        deliveryType,
+        addressDetail,
+        addressLandmark,
+        scheduleType,
+        scheduledAt,
+        paymentMethod,
+        subtotal,
+        deliveryFee,
+        totalAmount,
+        notes,
+        status: 'pending',
+        createdAt,
+        items: verifiedItems,
+      },
+    },
+    201
+  );
+}
+
+app.post('/api/store/orders', (c) => handleCreateOrder(c, DEFAULT_SLUG));
+app.post('/api/store/:slug/orders', (c) => handleCreateOrder(c, c.req.param('slug')));
+
+// ==========================================
+// OWNER AUTH & DASHBOARD API
+// ==========================================
+
+app.post('/api/owner/login', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const slug = String(body?.slug || DEFAULT_SLUG).trim();
+  const pin = String(body?.pin || '').trim();
+
+  if (!pin) {
+    return c.json({ error: 'PIN wajib diisi.' }, 400);
+  }
+
+  const storeRow = await c.env.DB.prepare(
+    'SELECT * FROM stores WHERE slug = ? LIMIT 1'
+  )
+    .bind(slug)
+    .first();
+
+  if (!storeRow) {
+    return c.json({ error: 'Toko tidak ditemukan.' }, 404);
+  }
+
+  const incomingHash = await sha256Hex(pin);
+  if (incomingHash !== storeRow.owner_pin_hash) {
+    return c.json({ error: 'PIN salah. Coba lagi.' }, 401);
+  }
+
+  const token = await signSessionToken(
+    {
+      storeId: storeRow.id,
+      slug: storeRow.slug,
+      exp: Date.now() + 7 * 24 * 60 * 60 * 1000, // 7 days
+    },
+    c.env.AUTH_SECRET
+  );
+
+  const isHttps = new URL(c.req.url).protocol === 'https:';
+  setCookie(c, SESSION_COOKIE, token, {
+    httpOnly: true,
+    secure: isHttps,
+    sameSite: 'Lax',
+    path: '/',
+    maxAge: 7 * 24 * 60 * 60,
+  });
+
+  return c.json({ store: mapStorePublic(storeRow) });
+});
+
+app.post('/api/owner/logout', (c) => {
+  deleteCookie(c, SESSION_COOKIE, { path: '/' });
+  return c.json({ ok: true });
+});
+
+// Auth Middleware for /api/owner/*
+app.use('/api/owner/*', async (c, next) => {
+  if (c.req.path === '/api/owner/login' || c.req.path === '/api/owner/logout') {
+    return next();
+  }
+  const token = getCookie(c, SESSION_COOKIE);
+  const session = await verifySessionToken(token, c.env.AUTH_SECRET);
+  if (!session?.storeId) {
+    return c.json({ error: 'Sesi berakhir. Silakan login kembali.' }, 401);
+  }
+  c.set('storeId', session.storeId);
+  await next();
+});
+
+app.get('/api/owner/me', async (c) => {
+  const storeId = c.get('storeId');
+  const storeRow = await c.env.DB.prepare(
+    'SELECT * FROM stores WHERE id = ? LIMIT 1'
+  )
+    .bind(storeId)
+    .first();
+
+  if (!storeRow) {
+    return c.json({ error: 'Toko tidak ditemukan.' }, 404);
+  }
+
+  const prodRes = await c.env.DB.prepare(
+    'SELECT * FROM products WHERE store_id = ? ORDER BY created_at DESC'
+  )
+    .bind(storeId)
+    .all();
+
+  return c.json({
+    store: mapStorePublic(storeRow),
+    products: (prodRes.results || []).map(mapProduct),
+  });
+});
+
+app.get('/api/owner/orders', async (c) => {
+  const storeId = c.get('storeId');
+  const status = c.req.query('status') || 'all';
+  const limit = Math.min(100, Math.max(1, Number(c.req.query('limit') || 50)));
+
+  let ordersRes;
+  if (status !== 'all' && VALID_STATUSES.has(status)) {
+    ordersRes = await c.env.DB.prepare(
+      'SELECT * FROM orders WHERE store_id = ? AND status = ? ORDER BY created_at DESC LIMIT ?'
+    )
+      .bind(storeId, status, limit)
+      .all();
+  } else {
+    ordersRes = await c.env.DB.prepare(
+      'SELECT * FROM orders WHERE store_id = ? ORDER BY created_at DESC LIMIT ?'
+    )
+      .bind(storeId, limit)
+      .all();
+  }
+
+  const orderRows = ordersRes.results || [];
+  if (orderRows.length === 0) {
+    return c.json({ orders: [] });
+  }
+
+  const placeholders = orderRows.map(() => '?').join(',');
+  const itemsRes = await c.env.DB.prepare(
+    `SELECT * FROM order_items WHERE order_id IN (${placeholders})`
+  )
+    .bind(...orderRows.map((o) => o.id))
+    .all();
+
+  const itemsByOrder = new Map();
+  for (const item of itemsRes.results || []) {
+    if (!itemsByOrder.has(item.order_id)) itemsByOrder.set(item.order_id, []);
+    itemsByOrder.get(item.order_id).push({
+      productId: item.product_id,
+      productName: item.product_name,
+      variantName: item.variant_name,
+      unitPrice: Number(item.unit_price),
+      qty: Number(item.qty),
+      notes: item.notes,
+    });
+  }
+
+  const orders = orderRows.map((o) => ({
+    id: o.id,
+    orderCode: o.order_code,
+    customerName: o.customer_name,
+    customerWa: o.customer_wa,
+    deliveryType: o.delivery_type,
+    addressDetail: o.address_detail,
+    addressLandmark: o.address_landmark,
+    scheduleType: o.schedule_type,
+    scheduledAt: o.scheduled_at,
+    paymentMethod: o.payment_method,
+    subtotal: Number(o.subtotal),
+    deliveryFee: Number(o.delivery_fee),
+    totalAmount: Number(o.total_amount),
+    notes: o.notes,
+    status: o.status,
+    createdAt: o.created_at,
+    items: itemsByOrder.get(o.id) || [],
+  }));
+
+  return c.json({ orders });
+});
+
+app.patch('/api/owner/orders/:id/status', async (c) => {
+  const storeId = c.get('storeId');
+  const orderId = c.req.param('id');
+  const body = await c.req.json().catch(() => null);
+  const status = String(body?.status || '').trim();
+
+  if (!VALID_STATUSES.has(status)) {
+    return c.json({ error: 'Status pesanan tidak valid.' }, 400);
+  }
+
+  await c.env.DB.prepare(
+    'UPDATE orders SET status = ? WHERE id = ? AND store_id = ?'
+  )
+    .bind(status, orderId, storeId)
+    .run();
+
+  return c.json({ ok: true, status });
+});
+
+app.post('/api/owner/products', async (c) => {
+  const storeId = c.get('storeId');
+  const body = await c.req.json().catch(() => null);
+  const name = String(body?.name || '').trim();
+  const price = Number(body?.price || 0);
+
+  if (!name || price <= 0) {
+    return c.json({ error: 'Nama menu dan harga wajib diisi.' }, 400);
+  }
+
+  const id = `prod-${crypto.randomUUID().slice(0, 10)}`;
+  const categoryId = String(body?.categoryId || 'dimsum');
+  const description = String(body?.description || '').trim();
+  const emoji = String(body?.emoji || '🍽️').trim() || '🍽️';
+  const isPreOrder = body?.isPreOrder ? 1 : 0;
+  const minPoDays = Number(body?.minPoDays || (isPreOrder ? 1 : 0));
+
+  await c.env.DB.prepare(
+    `INSERT INTO products (
+      id, store_id, category_id, name, description, price, emoji,
+      bg_class, is_available, is_preorder, min_po_days, variants_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'from-red-50 to-orange-50', 1, ?, ?, '[]')`
+  )
+    .bind(id, storeId, categoryId, name, description, price, emoji, isPreOrder, minPoDays)
+    .run();
+
+  return c.json(
+    {
+      product: {
+        id,
+        categoryId,
+        name,
+        description,
+        price,
+        emoji,
+        bgClass: 'from-red-50 to-orange-50',
+        imageUrl: '',
+        isAvailable: true,
+        isPreOrder: Boolean(isPreOrder),
+        minPoDays,
+        variants: [],
+      },
+    },
+    201
+  );
+});
+
+app.patch('/api/owner/products/:id', async (c) => {
+  const storeId = c.get('storeId');
+  const productId = c.req.param('id');
+  const body = await c.req.json().catch(() => null);
+
+  if (typeof body?.isAvailable === 'boolean') {
+    await c.env.DB.prepare(
+      'UPDATE products SET is_available = ? WHERE id = ? AND store_id = ?'
+    )
+      .bind(body.isAvailable ? 1 : 0, productId, storeId)
+      .run();
+  }
+
+  return c.json({ ok: true });
+});
+
+app.delete('/api/owner/products/:id', async (c) => {
+  const storeId = c.get('storeId');
+  const productId = c.req.param('id');
+
+  await c.env.DB.prepare(
+    'DELETE FROM products WHERE id = ? AND store_id = ?'
+  )
+    .bind(productId, storeId)
+    .run();
+
+  return c.json({ ok: true });
+});
+
+app.patch('/api/owner/store', async (c) => {
+  const storeId = c.get('storeId');
+  const body = await c.req.json().catch(() => null);
+  if (!body) return c.json({ error: 'Payload kosong.' }, 400);
+
+  await c.env.DB.prepare(
+    `UPDATE stores SET
+      name = COALESCE(?, name),
+      tagline = COALESCE(?, tagline),
+      wa_number = COALESCE(?, wa_number),
+      is_open = COALESCE(?, is_open),
+      open_hours = COALESCE(?, open_hours),
+      area_note = COALESCE(?, area_note),
+      delivery_mode = COALESCE(?, delivery_mode),
+      flat_delivery_fee = COALESCE(?, flat_delivery_fee),
+      payment_note = COALESCE(?, payment_note)
+    WHERE id = ?`
+  )
+    .bind(
+      body.name ?? null,
+      body.tagline ?? null,
+      body.waNumber ?? null,
+      typeof body.isOpen === 'boolean' ? (body.isOpen ? 1 : 0) : null,
+      body.openHours ?? null,
+      body.areaNote ?? null,
+      body.deliveryMode ?? null,
+      body.flatDeliveryFee !== undefined ? Number(body.flatDeliveryFee) : null,
+      body.paymentNote ?? null,
+      storeId
+    )
+    .run();
+
+  return c.json({ ok: true });
+});
+
+// Serve static SPA assets for all non-API routes
+app.all('*', async (c) => {
+  if (c.env?.ASSETS) {
+    return c.env.ASSETS.fetch(c.req.raw);
+  }
+  return c.text('Pesany API Worker', 200);
+});
+
+export default app;

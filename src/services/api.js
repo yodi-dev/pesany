@@ -1,0 +1,88 @@
+async function request(url, options = {}) {
+  const res = await fetch(url, {
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+    ...options,
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || `Request gagal (${res.status})`);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+export const api = {
+  getStore(slug) {
+    const path = slug ? `/api/store/${encodeURIComponent(slug)}` : '/api/store';
+    return request(path);
+  },
+
+  createOrder(slug, payload) {
+    const path = slug
+      ? `/api/store/${encodeURIComponent(slug)}/orders`
+      : '/api/store/orders';
+    return request(path, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  ownerLogin(slug, pin) {
+    return request('/api/owner/login', {
+      method: 'POST',
+      body: JSON.stringify({ slug, pin }),
+    });
+  },
+
+  ownerLogout() {
+    return request('/api/owner/logout', { method: 'POST' });
+  },
+
+  getOwnerMe() {
+    return request('/api/owner/me');
+  },
+
+  getOwnerOrders(status = 'all') {
+    return request(`/api/owner/orders?status=${encodeURIComponent(status)}`);
+  },
+
+  updateOrderStatus(orderId, status) {
+    return request(`/api/owner/orders/${encodeURIComponent(orderId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  },
+
+  createProduct(payload) {
+    return request('/api/owner/products', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateProduct(productId, payload) {
+    return request(`/api/owner/products/${encodeURIComponent(productId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteProduct(productId) {
+    return request(`/api/owner/products/${encodeURIComponent(productId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  updateStore(payload) {
+    return request('/api/owner/store', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+};

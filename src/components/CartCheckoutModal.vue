@@ -35,6 +35,8 @@ const {
 const dialogRef = ref(null);
 const step = ref('cart'); // 'cart' | 'checkout' | 'success'
 const createdOrder = ref(null);
+const isSubmitting = ref(false);
+const submitError = ref('');
 let cleanupDismiss = () => {};
 
 const form = reactive({
@@ -97,11 +99,19 @@ function handleClose() {
   emit('close');
 }
 
-function submitCheckout() {
-  if (state.cart.length === 0) return;
-  const order = placeOrder(form);
-  createdOrder.value = order;
-  step.value = 'success';
+async function submitCheckout() {
+  if (state.cart.length === 0 || isSubmitting.value) return;
+  isSubmitting.value = true;
+  submitError.value = '';
+  try {
+    const order = await placeOrder(form);
+    createdOrder.value = order;
+    step.value = 'success';
+  } catch (err) {
+    submitError.value = err.message || 'Gagal membuat pesanan. Coba lagi.';
+  } finally {
+    isSubmitting.value = false;
+  }
 }
 </script>
 
@@ -519,13 +529,22 @@ function submitCheckout() {
           Lanjut Isi Data Pengiriman
         </button>
 
+        <p
+          v-if="submitError"
+          role="alert"
+          class="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700"
+        >
+          {{ submitError }}
+        </p>
+
         <button
           v-else
           type="submit"
           form="checkout-form"
-          class="w-full min-h-12 rounded-xl bg-red-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-red-700 transition cursor-pointer"
+          :disabled="isSubmitting"
+          class="w-full min-h-12 rounded-xl bg-red-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-red-700 disabled:bg-stone-300 transition cursor-pointer"
         >
-          Buat Pesanan Sekarang
+          {{ isSubmitting ? 'Menyimpan Pesanan...' : 'Buat Pesanan Sekarang' }}
         </button>
       </div>
     </div>

@@ -1,24 +1,81 @@
 <script setup>
-import { ref, computed } from 'vue';
-import { Utensils, LayoutDashboard, ShoppingBag, Heart } from '@lucide/vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ShoppingBag, Heart, Store, LogOut } from '@lucide/vue';
 import StorefrontView from './components/StorefrontView.vue';
 import OwnerDashboardView from './components/OwnerDashboardView.vue';
+import OwnerLoginView from './components/OwnerLoginView.vue';
 import ProductDetailModal from './components/ProductDetailModal.vue';
 import CartCheckoutModal from './components/CartCheckoutModal.vue';
 import { usePesanyStore } from './store/usePesanyStore';
 
-const { state, cartCount, addToCart } = usePesanyStore();
-const appVersion = __APP_VERSION__;
+const {
+  state,
+  cartCount,
+  loadStorefront,
+  checkOwnerSession,
+  loginOwner,
+  logoutOwner,
+  refreshOwnerOrders,
+  addToCart,
+} = usePesanyStore();
 
-const mode = ref('storefront'); // 'storefront' | 'owner'
+const appVersion = __APP_VERSION__;
+const currentPath = ref(window.location.pathname);
 const selectedProduct = ref(null);
 const isCartOpen = ref(false);
 const toastMessage = ref('');
 let toastTimer = null;
 
-const pendingCount = computed(() =>
-  state.orders.filter((o) => ['pending', 'processing'].includes(o.status)).length
+const isOwnerRoute = computed(() =>
+  currentPath.value === '/owner' || currentPath.value.startsWith('/owner/')
 );
+
+const storeSlug = computed(() => {
+  if (isOwnerRoute.value) return 'dapur-mbak-sari';
+  const clean = currentPath.value.replace(/^\/+|\/+$/g, '');
+  return clean || 'dapur-mbak-sari';
+});
+
+function navigate(path) {
+  if (window.location.pathname === path) return;
+  window.history.pushState({}, '', path);
+  currentPath.value = path;
+  initRouteData();
+}
+
+function handlePopState() {
+  currentPath.value = window.location.pathname;
+  initRouteData();
+}
+
+function handleVisibilityChange() {
+  if (
+    document.visibilityState === 'visible' &&
+    isOwnerRoute.value &&
+    state.ownerAuthenticated
+  ) {
+    refreshOwnerOrders();
+  }
+}
+
+async function initRouteData() {
+  if (isOwnerRoute.value) {
+    await checkOwnerSession();
+  } else {
+    await loadStorefront(storeSlug.value);
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('popstate', handlePopState);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+  initRouteData();
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('popstate', handlePopState);
+  document.removeEventListener('visibilitychange', handleVisibilityChange);
+});
 
 function showToast(msg) {
   toastMessage.value = msg;
@@ -32,15 +89,28 @@ function handleAddToCart(payload) {
   addToCart(payload);
   showToast(`${payload.product.name} masuk keranjang`);
 }
+
+async function handleOwnerLogin(pin) {
+  await loginOwner(pin, storeSlug.value);
+}
+
+async function handleOwnerLogout() {
+  await logoutOwner();
+  showToast('Berhasil keluar dari dashboard');
+}
 </script>
 
 <template>
   <div class="min-h-dvh flex flex-col bg-stone-50 text-stone-900">
-    <!-- Single-row Top Bar (unbreakable on 320px-375px mobile) -->
+    <!-- Top Bar -->
     <header class="sticky top-0 z-40 border-b border-stone-200 bg-white">
       <div class="mx-auto max-w-4xl px-3 sm:px-4 h-14 flex items-center justify-between gap-2">
         <!-- Brand -->
-        <div class="flex items-center gap-2 min-w-0">
+        <a
+          href="/"
+          class="flex items-center gap-2 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 rounded-xl"
+          @click.prevent="navigate('/')"
+        >
           <span
             class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-red-600 text-white font-extrabold text-sm shadow-xs"
             aria-hidden="true"
@@ -52,54 +122,17 @@ function handleAddToCart(payload) {
               Pesany
             </span>
             <span class="block text-[10px] font-semibold text-stone-500 truncate">
-              by Awanbeo
+              {{ isOwnerRoute ? 'Dashboard Owner' : 'by Awanbeo' }}
             </span>
           </div>
-        </div>
+        </a>
 
-        <!-- Controls -->
-        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <nav aria-label="Mode Tampilan" class="inline-flex items-center rounded-xl bg-stone-100 p-1">
-            <button
-              type="button"
-              class="inline-flex items-center gap-1 rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-bold whitespace-nowrap transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
-              :class="
-                mode === 'storefront'
-                  ? 'bg-red-600 text-white shadow-xs'
-                  : 'text-stone-600 hover:text-stone-900'
-              "
-              @click="mode = 'storefront'"
-            >
-              <Utensils class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>Menu</span>
-            </button>
-            <button
-              type="button"
-              class="inline-flex items-center gap-1 rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-bold whitespace-nowrap transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
-              :class="
-                mode === 'owner'
-                  ? 'bg-red-600 text-white shadow-xs'
-                  : 'text-stone-600 hover:text-stone-900'
-              "
-              @click="mode = 'owner'"
-            >
-              <LayoutDashboard class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>Owner</span>
-              <span
-                v-if="pendingCount > 0"
-                class="rounded-full px-1.5 py-0.5 text-[10px] leading-none font-extrabold tabular-nums"
-                :class="mode === 'owner' ? 'bg-white text-red-600' : 'bg-red-600 text-white'"
-              >
-                {{ pendingCount }}
-              </span>
-            </button>
-          </nav>
-
+        <!-- Public Storefront Right Controls -->
+        <div v-if="!isOwnerRoute" class="flex items-center gap-2 shrink-0">
           <button
-            v-if="mode === 'storefront'"
             type="button"
             aria-label="Buka keranjang belanja"
-            class="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-stone-200 bg-white text-stone-700 hover:border-red-300 hover:text-red-600 active:scale-95 transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
+            class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-stone-200 bg-white text-stone-700 hover:border-red-300 hover:text-red-600 active:scale-95 transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
             @click="isCartOpen = true"
           >
             <ShoppingBag class="w-4 h-4" aria-hidden="true" />
@@ -111,24 +144,58 @@ function handleAddToCart(payload) {
             </span>
           </button>
         </div>
+
+        <!-- Owner Right Controls -->
+        <div v-else class="flex items-center gap-2 shrink-0">
+          <a
+            href="/"
+            class="inline-flex h-9 items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 text-xs font-bold text-stone-700 hover:bg-stone-50 transition"
+            @click.prevent="navigate('/')"
+          >
+            <Store class="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Lihat Toko</span>
+          </a>
+          <button
+            v-if="state.ownerAuthenticated"
+            type="button"
+            class="inline-flex h-9 items-center gap-1.5 rounded-xl bg-stone-100 px-3 text-xs font-bold text-stone-700 hover:bg-red-50 hover:text-red-600 transition cursor-pointer"
+            @click="handleOwnerLogout"
+          >
+            <LogOut class="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Keluar</span>
+          </button>
+        </div>
       </div>
     </header>
 
     <!-- Main View -->
     <main class="flex-1">
+      <template v-if="isOwnerRoute">
+        <OwnerLoginView
+          v-if="!state.ownerAuthenticated"
+          :loading="state.ownerLoading"
+          :error="state.ownerError"
+          :is-demo-fallback="state.backendMode === 'demo'"
+          @login="handleOwnerLogin"
+        />
+        <OwnerDashboardView
+          v-else
+          @notify="showToast"
+        />
+      </template>
+
       <StorefrontView
-        v-if="mode === 'storefront'"
+        v-else
         @select-product="selectedProduct = $event"
         @open-cart="isCartOpen = true"
         @item-added="showToast"
       />
-      <OwnerDashboardView v-else />
     </main>
 
     <!-- Footer -->
     <footer
       class="border-t border-stone-200 bg-white py-5 px-4 text-center text-xs text-stone-500"
-      :class="mode === 'storefront' && cartCount > 0 ? 'pb-24' : 'pb-6'"
+      :class="!isOwnerRoute && cartCount > 0 ? 'pb-24' : 'pb-6'"
     >
       <p class="inline-flex flex-wrap items-center justify-center gap-1">
         <span>Crafted with</span>
@@ -143,6 +210,14 @@ function handleAddToCart(payload) {
           Awanbeo
         </a>
         <span class="text-stone-400">• v{{ appVersion }}</span>
+        <span class="text-stone-300">•</span>
+        <a
+          href="/owner"
+          class="text-stone-400 hover:text-red-600 transition"
+          @click.prevent="navigate('/owner')"
+        >
+          Login Owner
+        </a>
       </p>
     </footer>
 

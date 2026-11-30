@@ -15,16 +15,22 @@ import {
   Trash2,
   RotateCcw,
   Store,
+  RefreshCw,
+  Save,
 } from '@lucide/vue';
 import { usePesanyStore } from '../store/usePesanyStore';
 import { formatRupiah, formatDateTime, buildCustomerChatUrl } from '../utils/format';
 
+const emit = defineEmits(['notify']);
+
 const {
   state,
+  refreshOwnerOrders,
   updateOrderStatus,
   toggleProductAvailability,
   addProduct,
   deleteProduct,
+  saveStoreSettings,
   resetDemoData,
 } = usePesanyStore();
 
@@ -76,15 +82,27 @@ const stats = computed(() => {
   };
 });
 
-function handleCreateProduct() {
+async function handleCreateProduct() {
   if (!newProduct.name.trim() || !newProduct.price) return;
-  addProduct(newProduct);
+  await addProduct(newProduct);
   newProduct.name = '';
   newProduct.price = '';
   newProduct.description = '';
   newProduct.emoji = '🥟';
   newProduct.isPreOrder = false;
   showAddProduct.value = false;
+  emit('notify', 'Menu baru disimpan');
+}
+
+async function handleSaveSettings() {
+  await saveStoreSettings();
+  emit('notify', 'Pengaturan toko disimpan');
+}
+
+async function handleToggleOpen() {
+  state.store.isOpen = !state.store.isOpen;
+  await saveStoreSettings();
+  emit('notify', state.store.isOpen ? 'Toko dibuka' : 'Toko ditutup');
 }
 </script>
 
@@ -157,27 +175,44 @@ function handleCreateProduct() {
 
     <!-- TAB 1: ORDERS -->
     <section v-if="activeTab === 'orders'" class="space-y-4">
-      <!-- Status Filter Pills -->
-      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+      <!-- Status Filter Pills & Manual Refresh -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+          <button
+            v-for="tab in [
+              { id: 'all', label: 'Semua' },
+              { id: 'pending', label: 'Menunggu' },
+              { id: 'processing', label: 'Diproses' },
+              { id: 'delivering', label: 'Diantar' },
+              { id: 'completed', label: 'Selesai' },
+            ]"
+            :key="tab.id"
+            type="button"
+            class="shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition cursor-pointer"
+            :class="
+              statusFilter === tab.id
+                ? 'bg-red-600 text-white'
+                : 'bg-white text-stone-700 border border-stone-200 hover:bg-stone-50'
+            "
+            @click="statusFilter = tab.id"
+          >
+            {{ tab.label }}
+          </button>
+        </div>
+
         <button
-          v-for="tab in [
-            { id: 'all', label: 'Semua' },
-            { id: 'pending', label: 'Menunggu' },
-            { id: 'processing', label: 'Diproses' },
-            { id: 'delivering', label: 'Diantar' },
-            { id: 'completed', label: 'Selesai' },
-          ]"
-          :key="tab.id"
           type="button"
-          class="shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition cursor-pointer"
-          :class="
-            statusFilter === tab.id
-              ? 'bg-red-600 text-white'
-              : 'bg-white text-stone-700 border border-stone-200 hover:bg-stone-50'
-          "
-          @click="statusFilter = tab.id"
+          aria-label="Muat ulang pesanan"
+          :disabled="state.ordersLoading"
+          class="shrink-0 flex h-9 items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
+          @click="refreshOwnerOrders()"
         >
-          {{ tab.label }}
+          <RefreshCw
+            class="w-3.5 h-3.5"
+            :class="{ 'animate-spin': state.ordersLoading }"
+            aria-hidden="true"
+          />
+          <span class="hidden sm:inline">Refresh</span>
         </button>
       </div>
 
@@ -492,7 +527,7 @@ function handleCreateProduct() {
                 ? 'bg-green-600 text-white hover:bg-green-700'
                 : 'bg-stone-300 text-stone-800 hover:bg-stone-400'
             "
-            @click="state.store.isOpen = !state.store.isOpen"
+            @click="handleToggleOpen"
           >
             {{ state.store.isOpen ? 'TOKO BUKA' : 'TOKO TUTUP' }}
           </button>
@@ -561,9 +596,20 @@ function handleCreateProduct() {
             class="w-full min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm"
           />
         </div>
+
+        <div class="pt-2">
+          <button
+            type="button"
+            class="min-h-11 inline-flex items-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-red-700 transition cursor-pointer"
+            @click="handleSaveSettings"
+          >
+            <Save class="w-4 h-4" aria-hidden="true" />
+            Simpan Pengaturan Toko
+          </button>
+        </div>
       </div>
 
-      <div class="flex justify-end">
+      <div v-if="state.backendMode === 'demo'" class="flex justify-end">
         <button
           type="button"
           class="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
