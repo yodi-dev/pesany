@@ -47,9 +47,16 @@ Menghadirkan aplikasi web pesan-antar makanan versi ringan (**"GoFood Lite"**) y
 - **Pengaturan Toko:**
   - Ubah status `Toko Buka / Tutup`, nomor WhatsApp penerima order, dan skema ongkir (`Gratis / Termasuk`, `Ongkir Flat`, atau `Konfirmasi WA`).
 
-## 5. Rencana Arsitektur Produksi (Pasca-Prototipe)
+## 5. Rencana Arsitektur Produksi & Kesiapan Skala (Pasca-Prototipe)
 - **Frontend:** Vue 3 + Vite + Tailwind CSS v4 + `@lucide/vue` + `vite-plugin-pwa`
 - **Hosting & Backend:** Cloudflare Workers + Hono (satu repo via `wrangler.jsonc`)
 - **Database & Storage:** Cloudflare D1 (SQLite) & Cloudflare R2 (foto produk)
+
+### Prinsip Efisiensi Kuota & Skalabilitas (Free-Tier Friendly)
+1. **Siap Multi-Tenant Sejak Awal:** Setiap tabel inti (`categories`, `products`, `orders`) memiliki kolom `store_id` dan routing berbasis `slug` toko agar satu deployment mampu menampung banyak UMKM tanpa duplikasi project.
+2. **Anti-Polling di Dashboard:** Tidak menggunakan *polling* agresif (`setInterval` detik-an) ke D1. Refresh pesanan dilakukan manual, saat tab aktif kembali (*visibilitychange*), atau dipicu oleh notifikasi WhatsApp.
+3. **Edge/Browser Caching Katalog:** Endpoint publik daftar menu menggunakan `Cache-Control` (misal 5 menit) dan di-*invalidate* hanya saat pemilik mengubah menu, agar trafik pengunjung tidak membebani *rows read* D1.
+4. **Database Indexing Wajib:** Seluruh query D1 wajib didukung index pada `(store_id, status, created_at)` dan `(store_id, category_id)` untuk menghindari *full table scan*.
+5. **Kompresi Gambar Client-Side:** Foto menu dikompresi ke format WebP (maks. ~800px) di browser sebelum diunggah ke Cloudflare R2.
 
 > **Catatan Prototipe v1.0:** Versi prototipe awal menggunakan data demo + persistensi `localStorage` agar bisa langsung diuji coba di HP dan dikumpulkan feedback-nya dari pemilik UMKM sebelum disambungkan ke Cloudflare D1.
