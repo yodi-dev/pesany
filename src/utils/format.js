@@ -55,7 +55,11 @@ export function buildOrderWhatsAppUrl(order, store) {
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
       : 'https://pesany.awanbeo.my.id';
-  const trackUrl = `${origin}/order/${encodeURIComponent(String(order.orderCode || '').replace(/^#/, ''))}`;
+  const last4 = String(order.customerWa || '').replace(/\D/g, '').slice(-4);
+  const codeParam = encodeURIComponent(String(order.orderCode || '').replace(/^#/, ''));
+  const trackUrl = last4
+    ? `${origin}/order/${codeParam}?v=${encodeURIComponent(last4)}`
+    : `${origin}/order/${codeParam}`;
 
   const message = [
     `Halo *${store.name}*, saya mau konfirmasi pesanan:`,

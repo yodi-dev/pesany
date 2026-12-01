@@ -15,11 +15,13 @@ import { formatRupiah, formatDateTime, normalizeWaNumber } from '../utils/format
 
 const props = defineProps({
   initialCode: { type: String, default: '' },
+  initialLast4: { type: String, default: '' },
 });
 
 const { state, trackOrder } = usePesanyStore();
 
 const codeInput = ref(props.initialCode || '');
+const waLast4Input = ref(props.initialLast4 || '');
 const loading = ref(false);
 const errorMsg = ref('');
 const trackedOrder = ref(null);
@@ -45,31 +47,34 @@ const waHelpUrl = computed(() => {
 
 async function handleLookup() {
   const clean = codeInput.value.trim();
-  if (!clean) return;
+  const last4 = waLast4Input.value.replace(/\D/g, '').slice(-4);
+  if (!clean || last4.length !== 4) {
+    errorMsg.value = 'Masukkan kode order dan 4 digit terakhir nomor WA.';
+    return;
+  }
   loading.value = true;
   errorMsg.value = '';
   try {
-    trackedOrder.value = await trackOrder(clean);
+    trackedOrder.value = await trackOrder(clean, last4);
   } catch (err) {
     trackedOrder.value = null;
-    errorMsg.value = err.message || 'Pesanan tidak ditemukan.';
+    errorMsg.value = err.message || 'Kode order atau 4 digit terakhir WA tidak cocok.';
   } finally {
     loading.value = false;
   }
 }
 
 watch(
-  () => props.initialCode,
-  (val) => {
-    if (val) {
-      codeInput.value = val;
-      handleLookup();
-    }
+  () => [props.initialCode, props.initialLast4],
+  ([code, last4]) => {
+    if (code) codeInput.value = code;
+    if (last4) waLast4Input.value = last4;
+    if (code && last4) handleLookup();
   }
 );
 
 onMounted(() => {
-  if (props.initialCode) {
+  if (props.initialCode && props.initialLast4) {
     handleLookup();
   }
 });
@@ -81,27 +86,45 @@ onMounted(() => {
       <div>
         <h1 class="text-lg font-extrabold text-stone-900">Lacak Status Pesanan</h1>
         <p class="text-xs text-stone-500 mt-0.5">
-          Masukkan kode order kamu (contoh: <span class="font-mono font-semibold">PSN-001</span>).
+          Masukkan kode order dan 4 digit terakhir nomor WA kamu untuk menjaga privasi pesanan.
         </p>
       </div>
 
-      <form class="flex gap-2" @submit.prevent="handleLookup">
-        <label for="track-code" class="sr-only">Kode Order</label>
-        <input
-          id="track-code"
-          v-model="codeInput"
-          type="text"
-          required
-          placeholder="Contoh: PSN-001"
-          class="flex-1 min-h-11 rounded-xl border border-stone-300 px-3.5 py-2 text-sm uppercase font-mono text-stone-900 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-600/20"
-        />
+      <form class="space-y-2.5" @submit.prevent="handleLookup">
+        <div class="grid grid-cols-1 sm:grid-cols-5 gap-2">
+          <div class="sm:col-span-3">
+            <label for="track-code" class="sr-only">Kode Order</label>
+            <input
+              id="track-code"
+              v-model="codeInput"
+              type="text"
+              required
+              placeholder="Kode Order (mis. PSN-7K3M)"
+              class="w-full min-h-11 rounded-xl border border-stone-300 px-3.5 py-2 text-sm uppercase font-mono text-stone-900 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-600/20"
+            />
+          </div>
+          <div class="sm:col-span-2">
+            <label for="track-last4" class="sr-only">4 Digit Terakhir No. WA</label>
+            <input
+              id="track-last4"
+              v-model="waLast4Input"
+              type="text"
+              inputmode="numeric"
+              maxlength="4"
+              pattern="\d{4}"
+              required
+              placeholder="4 digit akhir WA"
+              class="w-full min-h-11 rounded-xl border border-stone-300 px-3.5 py-2 text-sm font-mono text-stone-900 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-600/20"
+            />
+          </div>
+        </div>
         <button
           type="submit"
           :disabled="loading"
-          class="min-h-11 inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700 disabled:bg-stone-300 cursor-pointer"
+          class="w-full min-h-11 inline-flex items-center justify-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700 disabled:bg-stone-300 cursor-pointer"
         >
           <Search class="w-4 h-4" aria-hidden="true" />
-          <span>{{ loading ? 'Cek...' : 'Cek' }}</span>
+          <span>{{ loading ? 'Memeriksa...' : 'Cek Status Pesanan' }}</span>
         </button>
       </form>
 
@@ -125,7 +148,7 @@ onMounted(() => {
             :key="recent.orderCode"
             type="button"
             class="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-semibold text-stone-800 hover:border-red-300 hover:bg-red-50 hover:text-red-700 transition cursor-pointer"
-            @click="codeInput = recent.orderCode; handleLookup()"
+            @click="codeInput = recent.orderCode; waLast4Input = recent.last4 || ''; handleLookup()"
           >
             <span class="font-mono font-bold text-red-600">{{ recent.orderCode }}</span>
             <span class="text-stone-400">•</span>

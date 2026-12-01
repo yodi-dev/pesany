@@ -5,6 +5,7 @@ const app = new Hono();
 
 const DEFAULT_SLUG = 'dapur-mbak-sari';
 const SESSION_COOKIE = 'pesany_session';
+const ORDER_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const VALID_STATUSES = new Set([
   'pending',
   'processing',
@@ -12,6 +13,16 @@ const VALID_STATUSES = new Set([
   'completed',
   'cancelled',
 ]);
+
+function generateOrderCode() {
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  let suffix = '';
+  for (let i = 0; i < 4; i++) {
+    suffix += ORDER_CODE_ALPHABET[bytes[i] % ORDER_CODE_ALPHABET.length];
+  }
+  return `#PSN-${suffix}`;
+}
 
 async function sha256Hex(text) {
   const data = new TextEncoder().encode(text);
@@ -233,8 +244,7 @@ async function handleCreateOrder(c, slug) {
       : 0;
   const totalAmount = subtotal + deliveryFee;
 
-  const nextSeq = Number(storeRow.order_seq || 1);
-  const orderCode = `#PSN-${String(nextSeq).padStart(3, '0')}`;
+  const orderCode = generateOrderCode();
   const orderId = `ord-${crypto.randomUUID().slice(0, 12)}`;
   const createdAt = new Date().toISOString();
 
@@ -324,6 +334,12 @@ app.post('/api/store/:slug/orders', (c) => handleCreateOrder(c, c.req.param('slu
 
 async function handleTrackOrder(c, slug, rawCode) {
   const normalized = rawCode.startsWith('#') ? rawCode : `#${rawCode}`;
+  const last4 = String(c.req.query('v') || '').replace(/\D/g, '').slice(-4);
+
+  if (last4.length !== 4) {
+    return c.json({ error: 'Masukkan kode order dan 4 digit terakhir nomor WA.' }, 400);
+  }
+
   const storeRow = await c.env.DB.prepare(
     'SELECT id, name, wa_number FROM stores WHERE slug = ? LIMIT 1'
   )
@@ -335,13 +351,14 @@ async function handleTrackOrder(c, slug, rawCode) {
   }
 
   const orderRow = await c.env.DB.prepare(
-    'SELECT id, order_code, customer_name, delivery_type, schedule_type, scheduled_at, total_amount, status, created_at FROM orders WHERE store_id = ? AND UPPER(order_code) = UPPER(?) LIMIT 1'
+    'SELECT id, order_code, customer_name, customer_wa, delivery_type, schedule_type, scheduled_at, total_amount, status, created_at FROM orders WHERE store_id = ? AND UPPER(order_code) = UPPER(?) LIMIT 1'
   )
     .bind(storeRow.id, normalized)
     .first();
 
-  if (!orderRow) {
-    return c.json({ error: 'Pesanan tidak ditemukan. Periksa kembali kode order.' }, 404);
+  const storedLast4 = String(orderRow?.customer_wa || '').replace(/\D/g, '').slice(-4);
+  if (!orderRow || storedLast4 !== last4) {
+    return c.json({ error: 'Kode order atau 4 digit terakhir WA tidak cocok.' }, 404);
   }
 
   const itemsRes = await c.env.DB.prepare(

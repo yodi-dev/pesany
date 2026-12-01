@@ -2,6 +2,11 @@
 
 Semua perubahan penting pada proyek **Pesany** dicatat di dokumen ini.
 
+## [1.2.4] - 2026-12-01
+### Security & Changed
+- **Kode Order Acak (Non-Sequential):** Mengubah format kode order baru menjadi 4 karakter alfanumerik acak (`#PSN-XXXX`) via `crypto.getRandomValues` di [worker/index.js](./worker/index.js) untuk mencegah tebak-menebak kode berurutan (IDOR/enumerasi).
+- **Verifikasi 4 Digit Terakhir No. WA:** Halaman lacak pesanan ([OrderTrackView.vue](./src/components/OrderTrackView.vue)) dan endpoint `GET /api/store/:slug/orders/:orderCode` kini mewajibkan verifikasi 4 digit terakhir No. WA (`?v=XXXX`). Tautan di chat WhatsApp dan riwayat 1-tap di HP pemesan otomatis menyertakan parameter ini agar tetap praktis.
+
 ## [1.2.3] - 2026-12-01
 ### Changed
 - Menghapus tombol "Kembali ke Menu" di [OrderTrackView.vue](./src/components/OrderTrackView.vue) karena navigasi bawah sudah tersedia.

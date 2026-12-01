@@ -22,6 +22,7 @@ const {
 
 const appVersion = __APP_VERSION__;
 const currentPath = ref(window.location.pathname);
+const currentSearch = ref(window.location.search);
 const selectedProduct = ref(null);
 const isCartOpen = ref(false);
 const toastMessage = ref('');
@@ -40,6 +41,11 @@ const trackOrderCode = computed(() => {
   return decodeURIComponent(currentPath.value.replace(/^\/order\//, '').split('/')[0] || '');
 });
 
+const trackOrderLast4 = computed(() => {
+  const params = new URLSearchParams(currentSearch.value || '');
+  return (params.get('v') || '').replace(/\D/g, '').slice(-4);
+});
+
 const storeSlug = computed(() => {
   if (isOwnerRoute.value || isTrackRoute.value) return 'dapur-mbak-sari';
   const clean = currentPath.value.replace(/^\/+|\/+$/g, '');
@@ -47,14 +53,22 @@ const storeSlug = computed(() => {
 });
 
 function navigate(path) {
-  if (window.location.pathname === path) return;
-  window.history.pushState({}, '', path);
-  currentPath.value = path;
+  const targetUrl = new URL(path, window.location.origin);
+  if (
+    window.location.pathname === targetUrl.pathname &&
+    window.location.search === targetUrl.search
+  ) {
+    return;
+  }
+  window.history.pushState({}, '', targetUrl.pathname + targetUrl.search);
+  currentPath.value = targetUrl.pathname;
+  currentSearch.value = targetUrl.search;
   initRouteData();
 }
 
 function handlePopState() {
   currentPath.value = window.location.pathname;
+  currentSearch.value = window.location.search;
   initRouteData();
 }
 
@@ -197,6 +211,7 @@ async function handleOwnerLogout() {
       <OrderTrackView
         v-else-if="isTrackRoute"
         :initial-code="trackOrderCode"
+        :initial-last4="trackOrderLast4"
       />
 
       <StorefrontView
@@ -301,7 +316,11 @@ async function handleOwnerLogout() {
     <CartCheckoutModal
       :open="isCartOpen"
       @close="isCartOpen = false"
-      @track-order="(code) => navigate(`/order/${encodeURIComponent(code.replace(/^#/, ''))}`)"
+      @track-order="({ orderCode, customerWa }) => {
+        const cleanCode = encodeURIComponent(String(orderCode || '').replace(/^#/, ''));
+        const last4 = String(customerWa || '').replace(/\D/g, '').slice(-4);
+        navigate(`/order/${cleanCode}${last4 ? `?v=${last4}` : ''}`);
+      }"
     />
   </div>
 </template>

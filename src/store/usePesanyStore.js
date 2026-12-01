@@ -407,8 +407,10 @@ export function usePesanyStore() {
   }
 
   function saveRecentOrder(order) {
+    const last4 = String(order.customerWa || '').replace(/\D/g, '').slice(-4);
     const entry = {
       orderCode: order.orderCode,
+      last4,
       totalAmount: order.totalAmount,
       createdAt: order.createdAt,
     };
@@ -416,6 +418,17 @@ export function usePesanyStore() {
       entry,
       ...state.recentOrders.filter((r) => r.orderCode !== entry.orderCode),
     ].slice(0, 5);
+  }
+
+  function generateDemoOrderCode() {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const bytes = new Uint8Array(4);
+    crypto.getRandomValues(bytes);
+    let suffix = '';
+    for (let i = 0; i < 4; i++) {
+      suffix += alphabet[bytes[i] % alphabet.length];
+    }
+    return `#PSN-${suffix}`;
   }
 
   async function placeOrder(checkoutData) {
@@ -457,8 +470,6 @@ export function usePesanyStore() {
     }
 
     // Demo fallback
-    const codeNum = String(state.orderSeq).padStart(3, '0');
-    state.orderSeq += 1;
     const deliveryFee =
       payload.deliveryType === 'delivery' && state.store.deliveryMode === 'flat'
         ? Number(state.store.flatDeliveryFee || 0)
@@ -466,7 +477,7 @@ export function usePesanyStore() {
     const subtotal = cartSubtotal.value;
     const newOrder = {
       id: `ord-${Date.now()}`,
-      orderCode: `#PSN-${codeNum}`,
+      orderCode: generateDemoOrderCode(),
       ...payload,
       subtotal,
       deliveryFee,
@@ -565,20 +576,27 @@ export function usePesanyStore() {
     }
   }
 
-  async function trackOrder(orderCode, slug = state.store.slug || DEFAULT_SLUG) {
+  async function trackOrder(orderCode, last4, slug = state.store.slug || DEFAULT_SLUG) {
     const clean = String(orderCode || '').replace(/^#/, '').trim();
+    const cleanLast4 = String(last4 || '').replace(/\D/g, '').slice(-4);
     if (!clean) throw new Error('Kode order wajib diisi.');
+    if (cleanLast4.length !== 4) {
+      throw new Error('Masukkan 4 digit terakhir nomor WhatsApp pemesan.');
+    }
 
     if (state.backendMode === 'cloud') {
-      const data = await api.trackOrder(slug, clean);
+      const data = await api.trackOrder(slug, clean, cleanLast4);
       return data.order;
     }
 
-    const matched = state.orders.find(
-      (o) => o.orderCode.replace(/^#/, '').toUpperCase() === clean.toUpperCase()
-    );
+    const matched = state.orders.find((o) => {
+      const codeMatch =
+        o.orderCode.replace(/^#/, '').toUpperCase() === clean.toUpperCase();
+      const waLast4 = String(o.customerWa || '').replace(/\D/g, '').slice(-4);
+      return codeMatch && waLast4 === cleanLast4;
+    });
     if (!matched) {
-      throw new Error('Pesanan tidak ditemukan. Periksa kembali kode order.');
+      throw new Error('Kode order atau 4 digit terakhir WA tidak cocok.');
     }
     return {
       orderCode: matched.orderCode,

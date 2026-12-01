@@ -33,11 +33,12 @@ export const api = {
     });
   },
 
-  trackOrder(slug, orderCode) {
+  trackOrder(slug, orderCode, last4) {
     const cleanCode = String(orderCode || '').replace(/^#/, '');
+    const query = last4 ? `?v=${encodeURIComponent(last4)}` : '';
     const path = slug
-      ? `/api/store/${encodeURIComponent(slug)}/orders/${encodeURIComponent(cleanCode)}`
-      : `/api/store/orders/${encodeURIComponent(cleanCode)}`;
+      ? `/api/store/${encodeURIComponent(slug)}/orders/${encodeURIComponent(cleanCode)}${query}`
+      : `/api/store/orders/${encodeURIComponent(cleanCode)}${query}`;
     return request(path);
   },
 

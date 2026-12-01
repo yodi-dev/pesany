@@ -487,7 +487,7 @@ async function submitCheckout() {
           <button
             type="button"
             class="w-full min-h-11 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-bold text-red-700 hover:bg-red-100 transition cursor-pointer"
-            @click="emit('track-order', createdOrder.orderCode); handleClose()"
+            @click="emit('track-order', { orderCode: createdOrder.orderCode, customerWa: createdOrder.customerWa }); handleClose()"
           >
             Lacak Status Pesanan
           </button>
