@@ -5,7 +5,6 @@ import {
   MapPin,
   ShoppingBag,
   Plus,
-  Sparkles,
   Store,
 } from '@lucide/vue';
 import { usePesanyStore } from '../store/usePesanyStore';
@@ -150,7 +149,7 @@ function quickAdd(product) {
                   v-if="product.isPreOrder"
                   class="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800"
                 >
-                  <Sparkles class="w-3 h-3" />
+                  <Clock class="w-3 h-3" aria-hidden="true" />
                   PO H-{{ product.minPoDays || 1 }}
                 </span>
               </div>

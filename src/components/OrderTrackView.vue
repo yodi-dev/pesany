@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   XCircle,
   MessageCircle,
-  ArrowLeft,
   AlertCircle,
 } from '@lucide/vue';
 import { usePesanyStore } from '../store/usePesanyStore';
@@ -17,8 +16,6 @@ import { formatRupiah, formatDateTime, normalizeWaNumber } from '../utils/format
 const props = defineProps({
   initialCode: { type: String, default: '' },
 });
-
-const emit = defineEmits(['back']);
 
 const { state, trackOrder } = usePesanyStore();
 
@@ -80,17 +77,6 @@ onMounted(() => {
 
 <template>
   <div class="mx-auto max-w-lg px-4 py-6 space-y-5">
-    <div class="flex items-center gap-2">
-      <button
-        type="button"
-        class="inline-flex h-9 items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 text-xs font-bold text-stone-700 hover:bg-stone-50 cursor-pointer"
-        @click="emit('back')"
-      >
-        <ArrowLeft class="w-4 h-4" aria-hidden="true" />
-        Kembali ke Menu
-      </button>
-    </div>
-
     <div class="rounded-2xl bg-white border border-stone-200 p-5 shadow-xs space-y-4">
       <div>
         <h1 class="text-lg font-extrabold text-stone-900">Lacak Status Pesanan</h1>

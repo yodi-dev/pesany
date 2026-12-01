@@ -197,7 +197,6 @@ async function handleOwnerLogout() {
       <OrderTrackView
         v-else-if="isTrackRoute"
         :initial-code="trackOrderCode"
-        @back="navigate('/')"
       />
 
       <StorefrontView

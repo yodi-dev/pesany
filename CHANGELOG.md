@@ -2,6 +2,11 @@
 
 Semua perubahan penting pada proyek **Pesany** dicatat di dokumen ini.
 
+## [1.2.3] - 2026-12-01
+### Changed
+- Menghapus tombol "Kembali ke Menu" di [OrderTrackView.vue](./src/components/OrderTrackView.vue) karena navigasi bawah sudah tersedia.
+- Mengganti ikon bintang (`Sparkles`) pada badge Pre-Order di [StorefrontView.vue](./src/components/StorefrontView.vue) dengan ikon jam (`Clock`) yang lebih bersih.
+
 ## [1.2.2] - 2026-12-01
 ### Fixed
 - Memperbaiki bug di [CartCheckoutModal.vue](./src/components/CartCheckoutModal.vue) di mana tombol "Lanjut Isi Data Pengiriman" dan "Buat Pesanan Sekarang" tampil bersamaan pada langkah keranjang karena `<p v-if="submitError">` memutus rantai `v-if / v-else`.
