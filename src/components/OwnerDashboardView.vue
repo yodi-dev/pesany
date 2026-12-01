@@ -560,7 +560,8 @@ async function handleRemoveQris() {
             class="min-h-10 inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-700 transition cursor-pointer"
             @click="showAddProduct ? resetProductForm() : (showAddProduct = true)"
           >
-            <Plus class="w-4 h-4" />
+            <X v-if="showAddProduct" class="w-4 h-4" aria-hidden="true" />
+            <Plus v-else class="w-4 h-4" aria-hidden="true" />
             {{ showAddProduct ? 'Tutup Form' : 'Tambah Menu' }}
           </button>
         </div>

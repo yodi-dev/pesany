@@ -2,6 +2,10 @@
 
 Semua perubahan penting pada proyek **Pesany** dicatat di dokumen ini.
 
+## [1.5.1] - 2026-12-01
+### Fixed
+- Mengubah ikon tombol menjadi `X` saat form Tambah/Edit Menu terbuka ("Tutup Form") di [OwnerDashboardView.vue](./src/components/OwnerDashboardView.vue).
+
 ## [1.5.0] - 2026-12-01
 ### Added
 - **Kelola Kategori Menu ([worker/index.js](./worker/index.js), [OwnerDashboardView.vue](./src/components/OwnerDashboardView.vue)):**
