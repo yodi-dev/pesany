@@ -2,6 +2,10 @@
 
 Semua perubahan penting pada proyek **Pesany** dicatat di dokumen ini.
 
+## [1.2.5] - 2026-12-01
+### Fixed
+- Memperjelas label jenis layanan di [OrderTrackView.vue](./src/components/OrderTrackView.vue) menjadi `Layanan: Pesan Antar` / `Layanan: Ambil di Toko` agar tidak tertukar dengan status progres `Sedang Diantar`, serta menyesuaikan langkah ke-3 menjadi `Siap Diambil` untuk pesanan ambil di toko.
+
 ## [1.2.4] - 2026-12-01
 ### Security & Changed
 - **Kode Order Acak (Non-Sequential):** Mengubah format kode order baru menjadi 4 karakter alfanumerik acak (`#PSN-XXXX`) via `crypto.getRandomValues` di [worker/index.js](./worker/index.js) untuk mencegah tebak-menebak kode berurutan (IDOR/enumerasi).

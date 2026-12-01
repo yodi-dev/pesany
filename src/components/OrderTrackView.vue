@@ -26,16 +26,20 @@ const loading = ref(false);
 const errorMsg = ref('');
 const trackedOrder = ref(null);
 
-const steps = [
+const steps = computed(() => [
   { id: 'pending', label: 'Menunggu Konfirmasi', icon: Clock },
   { id: 'processing', label: 'Sedang Diproses', icon: ChefHat },
-  { id: 'delivering', label: 'Sedang Diantar', icon: Truck },
+  {
+    id: 'delivering',
+    label: trackedOrder.value?.deliveryType === 'pickup' ? 'Siap Diambil' : 'Sedang Diantar',
+    icon: Truck,
+  },
   { id: 'completed', label: 'Selesai', icon: CheckCircle2 },
-];
+]);
 
 const currentStepIndex = computed(() => {
   if (!trackedOrder.value) return -1;
-  return steps.findIndex((s) => s.id === trackedOrder.value.status);
+  return steps.value.findIndex((s) => s.id === trackedOrder.value.status);
 });
 
 const waHelpUrl = computed(() => {
@@ -173,7 +177,7 @@ onMounted(() => {
           </h2>
           <p class="text-xs text-stone-500">
             {{ formatDateTime(trackedOrder.createdAt) }} •
-            {{ trackedOrder.deliveryType === 'pickup' ? 'Ambil Sendiri' : 'Diantar' }}
+            {{ trackedOrder.deliveryType === 'pickup' ? 'Layanan: Ambil di Toko' : 'Layanan: Pesan Antar' }}
           </p>
         </div>
         <span class="text-sm font-extrabold text-red-600 tabular-nums">
