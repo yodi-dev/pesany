@@ -2,6 +2,11 @@
 
 Semua perubahan penting pada proyek **Pesany** dicatat di dokumen ini.
 
+## [1.4.3] - 2026-12-01
+### Fixed & Improved
+- **Cropper QRIS Presisi (1:1 WYSIWYG):** Memperbaiki perhitungan skala pratinjau di [QrisCropModal.vue](./src/components/QrisCropModal.vue) agar *screenshot* HP yang tinggi tetap muat utuh di `1x`, memperluas rentang zoom hingga `5x`, dan memastikan hasil crop `<canvas>` 100% sama dengan pratinjau, plus tombol **Reset**.
+- **Auto-Hapus File Lama di Cloudflare R2:** [worker/index.js](./worker/index.js) kini otomatis menghapus gambar lama dari bucket R2 saat pemilik mengganti foto menu, menghapus menu, atau mengganti/menghapus gambar QRIS.
+
 ## [1.4.2] - 2026-12-01
 ### Added & Improved (QRIS Experience)
 - **QRIS Cropper di Owner ([QrisCropModal.vue](./src/components/QrisCropModal.vue)):** Saat mengunggah gambar QRIS di tab **Toko**, pemilik kini bisa menggeser (*drag/touch*) dan memperbesar (*zoom 1x–3x*) dalam bingkai kotak 1:1 untuk memotong bagian QR-nya saja sebelum disimpan sebagai WebP `800×800`.

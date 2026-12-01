@@ -710,11 +710,38 @@ app.post('/api/owner/products', async (c) => {
   );
 });
 
+async function deleteOldR2Media(c, storeId, oldUrl, newUrl) {
+  try {
+    if (!c.env.BUCKET || !oldUrl || oldUrl === newUrl) return;
+    const prefix = `/api/media/stores/${storeId}/`;
+    if (!oldUrl.startsWith(prefix)) return;
+    const key = oldUrl.replace(/^\/api\/media\//, '');
+    const delPromise = c.env.BUCKET.delete(key).catch(() => {});
+    if (c.executionCtx?.waitUntil) {
+      c.executionCtx.waitUntil(delPromise);
+    } else {
+      await delPromise;
+    }
+  } catch {
+    // Ignore R2 cleanup errors
+  }
+}
+
 app.patch('/api/owner/products/:id', async (c) => {
   const storeId = c.get('storeId');
   const productId = c.req.param('id');
   const body = await c.req.json().catch(() => null);
   if (!body) return c.json({ error: 'Payload kosong.' }, 400);
+
+  let oldImageUrl = '';
+  if (typeof body.imageUrl === 'string') {
+    const existing = await c.env.DB.prepare(
+      'SELECT image_url FROM products WHERE id = ? AND store_id = ? LIMIT 1'
+    )
+      .bind(productId, storeId)
+      .first();
+    oldImageUrl = existing?.image_url || '';
+  }
 
   let variantsJson = null;
   if (Array.isArray(body.variants)) {
@@ -758,6 +785,10 @@ app.patch('/api/owner/products/:id', async (c) => {
     )
     .run();
 
+  if (typeof body.imageUrl === 'string') {
+    await deleteOldR2Media(c, storeId, oldImageUrl, body.imageUrl.trim());
+  }
+
   await purgeStoreCache(c, c.get('storeSlug'));
 
   return c.json({ ok: true });
@@ -796,11 +827,21 @@ app.delete('/api/owner/products/:id', async (c) => {
   const storeId = c.get('storeId');
   const productId = c.req.param('id');
 
+  const existing = await c.env.DB.prepare(
+    'SELECT image_url FROM products WHERE id = ? AND store_id = ? LIMIT 1'
+  )
+    .bind(productId, storeId)
+    .first();
+
   await c.env.DB.prepare(
     'DELETE FROM products WHERE id = ? AND store_id = ?'
   )
     .bind(productId, storeId)
     .run();
+
+  if (existing?.image_url) {
+    await deleteOldR2Media(c, storeId, existing.image_url, '');
+  }
 
   await purgeStoreCache(c, c.get('storeSlug'));
 
@@ -811,6 +852,16 @@ app.patch('/api/owner/store', async (c) => {
   const storeId = c.get('storeId');
   const body = await c.req.json().catch(() => null);
   if (!body) return c.json({ error: 'Payload kosong.' }, 400);
+
+  let oldQrisUrl = '';
+  if (typeof body.qrisImageUrl === 'string') {
+    const existingStore = await c.env.DB.prepare(
+      'SELECT qris_image_url FROM stores WHERE id = ? LIMIT 1'
+    )
+      .bind(storeId)
+      .first();
+    oldQrisUrl = existingStore?.qris_image_url || '';
+  }
 
   await c.env.DB.prepare(
     `UPDATE stores SET
@@ -846,6 +897,10 @@ app.patch('/api/owner/store', async (c) => {
       storeId
     )
     .run();
+
+  if (typeof body.qrisImageUrl === 'string') {
+    await deleteOldR2Media(c, storeId, oldQrisUrl, body.qrisImageUrl.trim());
+  }
 
   await purgeStoreCache(c, c.get('storeSlug'));
 
