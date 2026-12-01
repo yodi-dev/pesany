@@ -135,12 +135,12 @@ async function handleOwnerLogout() {
           class="flex items-center gap-2 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 rounded-xl"
           @click.prevent="navigate('/')"
         >
-          <span
-            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-red-600 text-white font-extrabold text-sm shadow-xs"
+          <img
+            src="/favicon.svg"
+            alt=""
             aria-hidden="true"
-          >
-            P
-          </span>
+            class="h-8 w-8 shrink-0 rounded-xl shadow-xs"
+          />
           <div class="min-w-0 leading-tight">
             <span class="block font-extrabold text-sm sm:text-base tracking-tight text-stone-900 truncate">
               Pesany

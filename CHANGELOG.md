@@ -2,6 +2,10 @@
 
 Semua perubahan penting pada proyek **Pesany** dicatat di dokumen ini.
 
+## [1.2.7] - 2026-12-01
+### Changed
+- Menyeragamkan logo di header [App.vue](./src/App.vue) agar menggunakan ikon mangkuk hangat (`/favicon.svg`) yang sama dengan ikon PWA.
+
 ## [1.2.6] - 2026-12-01
 ### Changed
 - Memindahkan **Keranjang** ke *bottom navigation* (**Order** | **Keranjang** | **Lacak**) di [App.vue](./src/App.vue) dengan badge jumlah item.
