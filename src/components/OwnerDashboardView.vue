@@ -18,6 +18,8 @@ import {
   RefreshCw,
   Save,
   Camera,
+  Pencil,
+  KeyRound,
 } from '@lucide/vue';
 import { usePesanyStore } from '../store/usePesanyStore';
 import { formatRupiah, formatDateTime, buildCustomerChatUrl } from '../utils/format';
@@ -30,8 +32,10 @@ const {
   updateOrderStatus,
   toggleProductAvailability,
   addProduct,
+  updateProduct,
   uploadProductImage,
   updateProductImage,
+  changeOwnerPin,
   deleteProduct,
   saveStoreSettings,
   resetDemoData,
@@ -40,8 +44,16 @@ const {
 const activeTab = ref('orders'); // 'orders' | 'menu' | 'settings'
 const statusFilter = ref('all');
 const showAddProduct = ref(false);
+const editingProductId = ref(null);
 const confirmDeleteId = ref(null);
 const uploadingPhoto = ref(false);
+
+const pinForm = reactive({
+  currentPin: '',
+  newPin: '',
+  error: '',
+  saving: false,
+});
 
 const newProduct = reactive({
   name: '',
@@ -87,17 +99,69 @@ const stats = computed(() => {
   };
 });
 
-async function handleCreateProduct() {
-  if (!newProduct.name.trim() || !newProduct.price) return;
-  await addProduct(newProduct);
+function resetProductForm() {
+  editingProductId.value = null;
   newProduct.name = '';
+  newProduct.categoryId = 'dimsum';
   newProduct.price = '';
   newProduct.description = '';
   newProduct.emoji = '🥟';
   newProduct.imageUrl = '';
   newProduct.isPreOrder = false;
   showAddProduct.value = false;
+}
+
+function startEditProduct(prod) {
+  editingProductId.value = prod.id;
+  newProduct.name = prod.name;
+  newProduct.categoryId = prod.categoryId || 'dimsum';
+  newProduct.price = String(prod.price || '');
+  newProduct.description = prod.description || '';
+  newProduct.emoji = prod.emoji || '🥟';
+  newProduct.imageUrl = prod.imageUrl || '';
+  newProduct.isPreOrder = Boolean(prod.isPreOrder);
+  showAddProduct.value = true;
+}
+
+async function handleCreateProduct() {
+  if (!newProduct.name.trim() || !newProduct.price) return;
+  if (editingProductId.value) {
+    await updateProduct(editingProductId.value, {
+      name: newProduct.name.trim(),
+      categoryId: newProduct.categoryId,
+      price: Number(newProduct.price) || 0,
+      description: newProduct.description.trim(),
+      emoji: newProduct.emoji || '🥟',
+      imageUrl: newProduct.imageUrl || '',
+      isPreOrder: Boolean(newProduct.isPreOrder),
+      minPoDays: newProduct.isPreOrder ? 1 : 0,
+    });
+    resetProductForm();
+    emit('notify', 'Perubahan menu disimpan');
+    return;
+  }
+  await addProduct(newProduct);
+  resetProductForm();
   emit('notify', 'Menu baru disimpan');
+}
+
+async function handleChangePin() {
+  pinForm.error = '';
+  if (!pinForm.currentPin.trim() || pinForm.newPin.trim().length < 6) {
+    pinForm.error = 'PIN lama wajib diisi dan PIN baru minimal 6 karakter.';
+    return;
+  }
+  pinForm.saving = true;
+  try {
+    await changeOwnerPin(pinForm.currentPin.trim(), pinForm.newPin.trim());
+    pinForm.currentPin = '';
+    pinForm.newPin = '';
+    emit('notify', 'PIN pemilik berhasil diubah');
+  } catch (err) {
+    pinForm.error = err.message || 'Gagal mengubah PIN.';
+  } finally {
+    pinForm.saving = false;
+  }
 }
 
 async function handleNewProductPhoto(event) {
@@ -396,20 +460,22 @@ async function handleToggleOpen() {
         <button
           type="button"
           class="min-h-10 inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-700 transition cursor-pointer"
-          @click="showAddProduct = !showAddProduct"
+          @click="showAddProduct ? resetProductForm() : (showAddProduct = true)"
         >
           <Plus class="w-4 h-4" />
           {{ showAddProduct ? 'Tutup Form' : 'Tambah Menu' }}
         </button>
       </div>
 
-      <!-- Form Tambah Menu -->
+      <!-- Form Tambah / Edit Menu -->
       <form
         v-if="showAddProduct"
         class="rounded-2xl bg-white border border-red-200 p-4 space-y-3 shadow-xs"
         @submit.prevent="handleCreateProduct"
       >
-        <h3 class="text-sm font-bold text-stone-900">Menu Baru</h3>
+        <h3 class="text-sm font-bold text-stone-900">
+          {{ editingProductId ? 'Edit Menu' : 'Menu Baru' }}
+        </h3>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label for="new-name" class="block text-xs font-semibold text-stone-700 mb-1">Nama Menu</label>
@@ -554,6 +620,14 @@ async function handleToggleOpen() {
               {{ prod.isAvailable ? 'Tersedia' : 'Habis' }}
             </button>
             <button
+              type="button"
+              aria-label="Edit menu"
+              class="flex h-9 w-9 items-center justify-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-stone-900 transition cursor-pointer"
+              @click="startEditProduct(prod)"
+            >
+              <Pencil class="w-4 h-4" aria-hidden="true" />
+            </button>
+            <button
               v-if="confirmDeleteId !== prod.id"
               type="button"
               aria-label="Hapus menu"
@@ -686,6 +760,62 @@ async function handleToggleOpen() {
           </button>
         </div>
       </div>
+
+      <!-- Ganti PIN Login Owner -->
+      <form
+        class="rounded-2xl bg-white border border-stone-200 p-5 space-y-4"
+        @submit.prevent="handleChangePin"
+      >
+        <div class="flex items-center gap-3 pb-3 border-b border-stone-100">
+          <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-stone-100 text-stone-700">
+            <KeyRound class="w-5 h-5" aria-hidden="true" />
+          </div>
+          <div>
+            <h2 class="text-sm font-bold text-stone-900">Keamanan & PIN Login</h2>
+            <p class="text-xs text-stone-500">Ganti PIN default (123456) agar dashboard aman</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="space-y-1">
+            <label for="pin-current" class="block text-xs font-bold text-stone-700">PIN Lama</label>
+            <input
+              id="pin-current"
+              v-model="pinForm.currentPin"
+              type="password"
+              inputmode="numeric"
+              required
+              placeholder="••••••"
+              class="w-full min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div class="space-y-1">
+            <label for="pin-new" class="block text-xs font-bold text-stone-700">PIN Baru (Min. 6 digit)</label>
+            <input
+              id="pin-new"
+              v-model="pinForm.newPin"
+              type="password"
+              inputmode="numeric"
+              minlength="6"
+              required
+              placeholder="••••••"
+              class="w-full min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+            />
+          </div>
+        </div>
+
+        <p v-if="pinForm.error" role="alert" class="text-xs text-red-600 font-semibold">
+          {{ pinForm.error }}
+        </p>
+
+        <button
+          type="submit"
+          :disabled="pinForm.saving"
+          class="min-h-10 inline-flex items-center gap-2 rounded-xl bg-stone-900 px-4 py-2 text-xs font-bold text-white hover:bg-stone-800 disabled:bg-stone-300 transition cursor-pointer"
+        >
+          {{ pinForm.saving ? 'Menyimpan...' : 'Ubah PIN' }}
+        </button>
+      </form>
 
       <div v-if="state.backendMode === 'demo'" class="flex justify-end">
         <button

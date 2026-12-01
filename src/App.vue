@@ -205,7 +205,7 @@ async function handleOwnerLogout() {
 
     <!-- Footer -->
     <footer
-      class="border-t border-stone-200 bg-white pt-5 px-4 text-center text-xs text-stone-500 space-y-1.5"
+      class="border-t border-stone-200 bg-white pt-5 px-4 text-center text-xs text-stone-500"
       :class="isOwnerRoute ? 'pb-6' : 'pb-24'"
     >
       <p class="inline-flex flex-wrap items-center justify-center gap-1">
@@ -222,15 +222,6 @@ async function handleOwnerLogout() {
         </a>
         <span class="text-stone-400">• v{{ appVersion }}</span>
       </p>
-      <div v-if="!isOwnerRoute">
-        <a
-          href="/owner"
-          class="text-[11px] font-medium text-stone-400 hover:text-red-600 transition"
-          @click.prevent="navigate('/owner')"
-        >
-          Masuk Dashboard Owner
-        </a>
-      </div>
     </footer>
 
     <!-- Mobile-First Bottom Navigation (Customer Views) -->

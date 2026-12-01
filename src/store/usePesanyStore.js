@@ -561,19 +561,29 @@ export function usePesanyStore() {
     return fileToDataUrl(compressed);
   }
 
-  async function updateProductImage(productId, imageUrl) {
+  async function updateProduct(productId, updates) {
     const prod = state.products.find((p) => p.id === productId);
     if (!prod) return;
-    const prev = prod.imageUrl || '';
-    prod.imageUrl = imageUrl;
+    const prev = { ...prod };
+    Object.assign(prod, updates);
     if (state.backendMode === 'cloud') {
       try {
-        await api.updateProduct(productId, { imageUrl });
+        await api.updateProduct(productId, updates);
       } catch (err) {
-        prod.imageUrl = prev;
+        Object.assign(prod, prev);
         throw err;
       }
     }
+  }
+
+  async function changeOwnerPin(currentPin, newPin) {
+    if (state.backendMode === 'cloud') {
+      await api.changeOwnerPin(currentPin, newPin);
+    }
+  }
+
+  async function updateProductImage(productId, imageUrl) {
+    return updateProduct(productId, { imageUrl });
   }
 
   async function trackOrder(orderCode, last4, slug = state.store.slug || DEFAULT_SLUG) {
@@ -672,8 +682,10 @@ export function usePesanyStore() {
     updateOrderStatus,
     toggleProductAvailability,
     addProduct,
+    updateProduct,
     uploadProductImage,
     updateProductImage,
+    changeOwnerPin,
     trackOrder,
     deleteProduct,
     saveStoreSettings,

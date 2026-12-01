@@ -689,22 +689,35 @@ app.patch('/api/owner/products/:id', async (c) => {
   const storeId = c.get('storeId');
   const productId = c.req.param('id');
   const body = await c.req.json().catch(() => null);
+  if (!body) return c.json({ error: 'Payload kosong.' }, 400);
 
-  if (typeof body?.isAvailable === 'boolean') {
-    await c.env.DB.prepare(
-      'UPDATE products SET is_available = ? WHERE id = ? AND store_id = ?'
+  await c.env.DB.prepare(
+    `UPDATE products SET
+      name = COALESCE(?, name),
+      category_id = COALESCE(?, category_id),
+      price = COALESCE(?, price),
+      description = COALESCE(?, description),
+      emoji = COALESCE(?, emoji),
+      image_url = COALESCE(?, image_url),
+      is_available = COALESCE(?, is_available),
+      is_preorder = COALESCE(?, is_preorder),
+      min_po_days = COALESCE(?, min_po_days)
+    WHERE id = ? AND store_id = ?`
+  )
+    .bind(
+      typeof body.name === 'string' && body.name.trim() ? body.name.trim() : null,
+      typeof body.categoryId === 'string' && body.categoryId ? body.categoryId : null,
+      body.price !== undefined && Number(body.price) > 0 ? Number(body.price) : null,
+      typeof body.description === 'string' ? body.description.trim() : null,
+      typeof body.emoji === 'string' && body.emoji.trim() ? body.emoji.trim() : null,
+      typeof body.imageUrl === 'string' ? body.imageUrl.trim() : null,
+      typeof body.isAvailable === 'boolean' ? (body.isAvailable ? 1 : 0) : null,
+      typeof body.isPreOrder === 'boolean' ? (body.isPreOrder ? 1 : 0) : null,
+      body.minPoDays !== undefined ? Number(body.minPoDays) : null,
+      productId,
+      storeId
     )
-      .bind(body.isAvailable ? 1 : 0, productId, storeId)
-      .run();
-  }
-
-  if (typeof body?.imageUrl === 'string') {
-    await c.env.DB.prepare(
-      'UPDATE products SET image_url = ? WHERE id = ? AND store_id = ?'
-    )
-      .bind(body.imageUrl.trim(), productId, storeId)
-      .run();
-  }
+    .run();
 
   await purgeStoreCache(c, c.get('storeSlug'));
 
@@ -788,6 +801,39 @@ app.patch('/api/owner/store', async (c) => {
     .run();
 
   await purgeStoreCache(c, c.get('storeSlug'));
+
+  return c.json({ ok: true });
+});
+
+app.patch('/api/owner/pin', async (c) => {
+  const storeId = c.get('storeId');
+  const body = await c.req.json().catch(() => null);
+  const currentPin = String(body?.currentPin || '').trim();
+  const newPin = String(body?.newPin || '').trim();
+
+  if (!currentPin || newPin.length < 6) {
+    return c.json({ error: 'PIN baru minimal 6 karakter.' }, 400);
+  }
+
+  const storeRow = await c.env.DB.prepare(
+    'SELECT owner_pin_hash FROM stores WHERE id = ? LIMIT 1'
+  )
+    .bind(storeId)
+    .first();
+
+  if (!storeRow) {
+    return c.json({ error: 'Toko tidak ditemukan.' }, 404);
+  }
+
+  const currentHash = await sha256Hex(currentPin);
+  if (currentHash !== storeRow.owner_pin_hash) {
+    return c.json({ error: 'PIN lama salah.' }, 401);
+  }
+
+  const newHash = await sha256Hex(newPin);
+  await c.env.DB.prepare('UPDATE stores SET owner_pin_hash = ? WHERE id = ?')
+    .bind(newHash, storeId)
+    .run();
 
   return c.json({ ok: true });
 });

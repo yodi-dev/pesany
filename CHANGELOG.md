@@ -2,6 +2,12 @@
 
 Semua perubahan penting pada proyek **Pesany** dicatat di dokumen ini.
 
+## [1.3.0] - 2026-12-01
+### Added & Changed
+- **Halaman Publik Bersih:** Menghapus tautan "Masuk Dashboard Owner" dari footer publik ([App.vue](./src/App.vue)) sehingga halaman pelanggan 100% fokus untuk pemesanan (pemilik langsung mengakses `/owner` dan mem-bookmark/install sebagai PWA).
+- **Edit Menu ([OwnerDashboardView.vue](./src/components/OwnerDashboardView.vue) & [worker/index.js](./worker/index.js)):** Menambahkan tombol edit (ikon pensil) untuk mengubah nama, harga, kategori, deskripsi, emoji, foto, dan status Pre-Order menu yang sudah ada.
+- **Ganti PIN Login Owner (`PATCH /api/owner/pin`):** Pemilik kini dapat mengganti PIN default (`123456`) langsung dari tab **Toko** di Dashboard Owner.
+
 ## [1.2.8] - 2026-12-01
 ### Performance
 - Menambahkan **Cloudflare Edge Cache (`caches.default`)** selama 30 menit (`s-maxage=1800`, browser `max-age=30`) pada `GET /api/store/:slug` di [worker/index.js](./worker/index.js) untuk meminimalkan *rows read* D1.

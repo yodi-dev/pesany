@@ -111,4 +111,11 @@ export const api = {
       body: JSON.stringify(payload),
     });
   },
+
+  changeOwnerPin(currentPin, newPin) {
+    return request('/api/owner/pin', {
+      method: 'PATCH',
+      body: JSON.stringify({ currentPin, newPin }),
+    });
+  },
 };
