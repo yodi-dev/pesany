@@ -2,6 +2,11 @@
 
 Semua perubahan penting pada proyek **Pesany** dicatat di dokumen ini.
 
+## [1.3.2] - 2026-12-01
+### Changed
+- **Bottom Navigation untuk Owner:** Memindahkan tab **Pesanan**, **Menu**, dan **Toko** ke *bottom navigation bar* di [App.vue](./src/App.vue) agar konsisten mobile-first dengan halaman pelanggan.
+- **Topbar Owner Bersih:** Menghapus tombol "Lihat Toko" dan "Keluar" dari topbar `/owner`, dan memindahkan tombol **"Keluar dari Dashboard"** ke dalam tab **Toko** ([OwnerDashboardView.vue](./src/components/OwnerDashboardView.vue)).
+
 ## [1.3.1] - 2026-12-01
 ### Fixed & Added
 - **PWA Khusus Owner (`/owner`):** Menambahkan [owner-manifest.webmanifest](./public/owner-manifest.webmanifest) (`start_url: "/owner"`, nama **Pesany Owner**) serta ikon PWA gelap (`owner-192x192.png`, `owner-512x512.png`, `owner-apple-touch-icon.png`) agar berbeda dari aplikasi pelanggan.

@@ -1,9 +1,6 @@
 <script setup>
 import { ref, computed, reactive } from 'vue';
 import {
-  ClipboardList,
-  UtensilsCrossed,
-  Settings,
   MessageCircle,
   MapPin,
   Clock,
@@ -20,11 +17,16 @@ import {
   Camera,
   Pencil,
   KeyRound,
+  LogOut,
 } from '@lucide/vue';
 import { usePesanyStore } from '../store/usePesanyStore';
 import { formatRupiah, formatDateTime, buildCustomerChatUrl } from '../utils/format';
 
-const emit = defineEmits(['notify']);
+const props = defineProps({
+  activeTab: { type: String, default: 'orders' },
+});
+
+const emit = defineEmits(['notify', 'logout']);
 
 const {
   state,
@@ -41,7 +43,6 @@ const {
   resetDemoData,
 } = usePesanyStore();
 
-const activeTab = ref('orders'); // 'orders' | 'menu' | 'settings'
 const statusFilter = ref('all');
 const showAddProduct = ref(false);
 const editingProductId = ref(null);
@@ -231,51 +232,8 @@ async function handleToggleOpen() {
       </div>
     </div>
 
-    <!-- Admin Navigation Tabs -->
-    <div class="grid grid-cols-3 gap-2 rounded-2xl bg-stone-200/70 p-1.5">
-      <button
-        type="button"
-        class="flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold transition cursor-pointer"
-        :class="
-          activeTab === 'orders'
-            ? 'bg-white text-red-600 shadow-xs'
-            : 'text-stone-600 hover:text-stone-900'
-        "
-        @click="activeTab = 'orders'"
-      >
-        <ClipboardList class="w-4 h-4" />
-        <span>Pesanan</span>
-      </button>
-      <button
-        type="button"
-        class="flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold transition cursor-pointer"
-        :class="
-          activeTab === 'menu'
-            ? 'bg-white text-red-600 shadow-xs'
-            : 'text-stone-600 hover:text-stone-900'
-        "
-        @click="activeTab = 'menu'"
-      >
-        <UtensilsCrossed class="w-4 h-4" />
-        <span>Kelola Menu</span>
-      </button>
-      <button
-        type="button"
-        class="flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold transition cursor-pointer"
-        :class="
-          activeTab === 'settings'
-            ? 'bg-white text-red-600 shadow-xs'
-            : 'text-stone-600 hover:text-stone-900'
-        "
-        @click="activeTab = 'settings'"
-      >
-        <Settings class="w-4 h-4" />
-        <span>Toko</span>
-      </button>
-    </div>
-
     <!-- TAB 1: ORDERS -->
-    <section v-if="activeTab === 'orders'" class="space-y-4">
+    <section v-if="props.activeTab === 'orders'" class="space-y-4">
       <!-- Status Filter Pills & Manual Refresh -->
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
@@ -454,7 +412,7 @@ async function handleToggleOpen() {
     </section>
 
     <!-- TAB 2: KELOLA MENU -->
-    <section v-else-if="activeTab === 'menu'" class="space-y-4">
+    <section v-else-if="props.activeTab === 'menu'" class="space-y-4">
       <div class="flex items-center justify-between">
         <h2 class="text-base font-bold text-stone-900">Daftar Menu ({{ state.products.length }})</h2>
         <button
@@ -817,8 +775,18 @@ async function handleToggleOpen() {
         </button>
       </form>
 
-      <div v-if="state.backendMode === 'demo'" class="flex justify-end">
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
         <button
+          type="button"
+          class="min-h-11 inline-flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-bold text-red-700 hover:bg-red-100 transition cursor-pointer"
+          @click="emit('logout')"
+        >
+          <LogOut class="w-4 h-4" aria-hidden="true" />
+          Keluar dari Dashboard
+        </button>
+
+        <button
+          v-if="state.backendMode === 'demo'"
           type="button"
           class="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
           @click="resetDemoData"

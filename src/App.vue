@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
-import { ShoppingBag, Heart, Store, LogOut, UtensilsCrossed, ClipboardList } from '@lucide/vue';
+import { ShoppingBag, Heart, UtensilsCrossed, ClipboardList, Settings } from '@lucide/vue';
 import StorefrontView from './components/StorefrontView.vue';
 import OwnerDashboardView from './components/OwnerDashboardView.vue';
 import OwnerLoginView from './components/OwnerLoginView.vue';
@@ -23,10 +23,15 @@ const {
 const appVersion = __APP_VERSION__;
 const currentPath = ref(window.location.pathname);
 const currentSearch = ref(window.location.search);
+const ownerTab = ref('orders'); // 'orders' | 'menu' | 'settings'
 const selectedProduct = ref(null);
 const isCartOpen = ref(false);
 const toastMessage = ref('');
 let toastTimer = null;
+
+const pendingOwnerCount = computed(() =>
+  state.orders.filter((o) => ['pending', 'processing', 'delivering'].includes(o.status)).length
+);
 
 const isOwnerRoute = computed(() =>
   currentPath.value === '/owner' || currentPath.value.startsWith('/owner/')
@@ -131,46 +136,25 @@ async function handleOwnerLogout() {
       <div class="mx-auto max-w-4xl px-3 sm:px-4 h-14 flex items-center justify-between gap-2">
         <!-- Brand -->
         <a
-          href="/"
+          :href="isOwnerRoute ? '/owner' : '/'"
           class="flex items-center gap-2 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 rounded-xl"
-          @click.prevent="navigate('/')"
+          @click.prevent="navigate(isOwnerRoute ? '/owner' : '/')"
         >
           <img
-            src="/favicon.svg"
+            :src="isOwnerRoute ? '/owner-192x192.png' : '/favicon.svg'"
             alt=""
             aria-hidden="true"
             class="h-8 w-8 shrink-0 rounded-xl shadow-xs"
           />
           <div class="min-w-0 leading-tight">
             <span class="block font-extrabold text-sm sm:text-base tracking-tight text-stone-900 truncate">
-              Pesany
+              {{ isOwnerRoute ? 'Pesany Owner' : 'Pesany' }}
             </span>
             <span class="block text-[10px] font-semibold text-stone-500 truncate">
-              {{ isOwnerRoute ? 'Dashboard Owner' : 'by Awanbeo' }}
+              {{ isOwnerRoute ? state.store.name : 'by Awanbeo' }}
             </span>
           </div>
         </a>
-
-        <!-- Owner Right Controls -->
-        <div v-if="isOwnerRoute" class="flex items-center gap-2 shrink-0">
-          <a
-            href="/"
-            class="inline-flex h-9 items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 text-xs font-bold text-stone-700 hover:bg-stone-50 transition"
-            @click.prevent="navigate('/')"
-          >
-            <Store class="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Lihat Toko</span>
-          </a>
-          <button
-            v-if="state.ownerAuthenticated"
-            type="button"
-            class="inline-flex h-9 items-center gap-1.5 rounded-xl bg-stone-100 px-3 text-xs font-bold text-stone-700 hover:bg-red-50 hover:text-red-600 transition cursor-pointer"
-            @click="handleOwnerLogout"
-          >
-            <LogOut class="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Keluar</span>
-          </button>
-        </div>
       </div>
     </header>
 
@@ -186,7 +170,9 @@ async function handleOwnerLogout() {
         />
         <OwnerDashboardView
           v-else
+          :active-tab="ownerTab"
           @notify="showToast"
+          @logout="handleOwnerLogout"
         />
       </template>
 
@@ -206,7 +192,7 @@ async function handleOwnerLogout() {
     <!-- Footer -->
     <footer
       class="border-t border-stone-200 bg-white pt-5 px-4 text-center text-xs text-stone-500"
-      :class="isOwnerRoute ? 'pb-6' : 'pb-24'"
+      :class="!isOwnerRoute || state.ownerAuthenticated ? 'pb-24' : 'pb-6'"
     >
       <p class="inline-flex flex-wrap items-center justify-center gap-1">
         <span>Crafted with</span>
@@ -275,6 +261,53 @@ async function handleOwnerLogout() {
             </span>
           </div>
           <span>Lacak</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Mobile-First Bottom Navigation (Owner Dashboard) -->
+    <nav
+      v-else-if="isOwnerRoute && state.ownerAuthenticated"
+      aria-label="Navigasi Owner"
+      class="fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)]"
+    >
+      <div class="mx-auto max-w-lg grid grid-cols-3 h-16">
+        <button
+          type="button"
+          class="relative flex flex-col items-center justify-center gap-1 text-xs font-bold transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-red-600"
+          :class="ownerTab === 'orders' ? 'text-red-600' : 'text-stone-500 hover:text-stone-900'"
+          @click="ownerTab = 'orders'"
+        >
+          <div class="relative">
+            <ClipboardList class="w-5 h-5" aria-hidden="true" />
+            <span
+              v-if="pendingOwnerCount > 0"
+              class="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-extrabold text-white tabular-nums"
+            >
+              {{ pendingOwnerCount }}
+            </span>
+          </div>
+          <span>Pesanan</span>
+        </button>
+
+        <button
+          type="button"
+          class="flex flex-col items-center justify-center gap-1 text-xs font-bold transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-red-600"
+          :class="ownerTab === 'menu' ? 'text-red-600' : 'text-stone-500 hover:text-stone-900'"
+          @click="ownerTab = 'menu'"
+        >
+          <UtensilsCrossed class="w-5 h-5" aria-hidden="true" />
+          <span>Menu</span>
+        </button>
+
+        <button
+          type="button"
+          class="flex flex-col items-center justify-center gap-1 text-xs font-bold transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-red-600"
+          :class="ownerTab === 'settings' ? 'text-red-600' : 'text-stone-500 hover:text-stone-900'"
+          @click="ownerTab = 'settings'"
+        >
+          <Settings class="w-5 h-5" aria-hidden="true" />
+          <span>Toko</span>
         </button>
       </div>
     </nav>
