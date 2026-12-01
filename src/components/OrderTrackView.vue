@@ -20,7 +20,7 @@ const props = defineProps({
 
 const emit = defineEmits(['back']);
 
-const { trackOrder } = usePesanyStore();
+const { state, trackOrder } = usePesanyStore();
 
 const codeInput = ref(props.initialCode || '');
 const loading = ref(false);
@@ -126,6 +126,26 @@ onMounted(() => {
       >
         <AlertCircle class="w-4 h-4 shrink-0" aria-hidden="true" />
         <span>{{ errorMsg }}</span>
+      </div>
+
+      <!-- Recent Orders on This Device -->
+      <div v-if="state.recentOrders?.length" class="pt-2 border-t border-stone-100 space-y-2">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-stone-400">
+          Pesanan Terakhir di HP Ini (Tap untuk cek)
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <button
+            v-for="recent in state.recentOrders"
+            :key="recent.orderCode"
+            type="button"
+            class="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-semibold text-stone-800 hover:border-red-300 hover:bg-red-50 hover:text-red-700 transition cursor-pointer"
+            @click="codeInput = recent.orderCode; handleLookup()"
+          >
+            <span class="font-mono font-bold text-red-600">{{ recent.orderCode }}</span>
+            <span class="text-stone-400">•</span>
+            <span class="tabular-nums">{{ formatRupiah(recent.totalAmount) }}</span>
+          </button>
+        </div>
       </div>
     </div>
 

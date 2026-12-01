@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
-import { ShoppingBag, Heart, Store, LogOut } from '@lucide/vue';
+import { ShoppingBag, Heart, Store, LogOut, UtensilsCrossed, ClipboardList } from '@lucide/vue';
 import StorefrontView from './components/StorefrontView.vue';
 import OwnerDashboardView from './components/OwnerDashboardView.vue';
 import OwnerLoginView from './components/OwnerLoginView.vue';
@@ -210,8 +210,14 @@ async function handleOwnerLogout() {
 
     <!-- Footer -->
     <footer
-      class="border-t border-stone-200 bg-white py-5 px-4 text-center text-xs text-stone-500"
-      :class="!isOwnerRoute && !isTrackRoute && cartCount > 0 ? 'pb-24' : 'pb-6'"
+      class="border-t border-stone-200 bg-white pt-5 px-4 text-center text-xs text-stone-500 space-y-1.5"
+      :class="
+        isOwnerRoute
+          ? 'pb-6'
+          : !isTrackRoute && cartCount > 0
+            ? 'pb-40'
+            : 'pb-24'
+      "
     >
       <p class="inline-flex flex-wrap items-center justify-center gap-1">
         <span>Crafted with</span>
@@ -226,24 +232,54 @@ async function handleOwnerLogout() {
           Awanbeo
         </a>
         <span class="text-stone-400">• v{{ appVersion }}</span>
-        <span class="text-stone-300">•</span>
-        <a
-          href="/lacak"
-          class="text-stone-400 hover:text-red-600 transition"
-          @click.prevent="navigate('/lacak')"
-        >
-          Lacak Pesanan
-        </a>
-        <span class="text-stone-300">•</span>
+      </p>
+      <div v-if="!isOwnerRoute">
         <a
           href="/owner"
-          class="text-stone-400 hover:text-red-600 transition"
+          class="text-[11px] font-medium text-stone-400 hover:text-red-600 transition"
           @click.prevent="navigate('/owner')"
         >
-          Login Owner
+          Masuk Dashboard Owner
         </a>
-      </p>
+      </div>
     </footer>
+
+    <!-- Mobile-First Bottom Navigation (Customer Views) -->
+    <nav
+      v-if="!isOwnerRoute"
+      aria-label="Navigasi Utama"
+      class="fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)]"
+    >
+      <div class="mx-auto max-w-lg grid grid-cols-2 h-16">
+        <button
+          type="button"
+          class="flex flex-col items-center justify-center gap-1 text-xs font-bold transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-red-600"
+          :class="!isTrackRoute ? 'text-red-600' : 'text-stone-500 hover:text-stone-900'"
+          @click="navigate('/')"
+        >
+          <UtensilsCrossed class="w-5 h-5" aria-hidden="true" />
+          <span>Order</span>
+        </button>
+
+        <button
+          type="button"
+          class="relative flex flex-col items-center justify-center gap-1 text-xs font-bold transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-red-600"
+          :class="isTrackRoute ? 'text-red-600' : 'text-stone-500 hover:text-stone-900'"
+          @click="navigate('/lacak')"
+        >
+          <div class="relative">
+            <ClipboardList class="w-5 h-5" aria-hidden="true" />
+            <span
+              v-if="state.recentOrders?.length"
+              class="absolute -top-1 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-extrabold text-white"
+            >
+              {{ state.recentOrders.length }}
+            </span>
+          </div>
+          <span>Lacak</span>
+        </button>
+      </div>
+    </nav>
 
     <!-- Toast Feedback -->
     <div

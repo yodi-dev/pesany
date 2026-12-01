@@ -205,6 +205,7 @@ function loadInitialState() {
         categories: parsed.categories?.length ? parsed.categories : defaultCategories,
         products: parsed.products?.length ? parsed.products : defaultProducts,
         cart: Array.isArray(parsed.cart) ? parsed.cart : [],
+        recentOrders: Array.isArray(parsed.recentOrders) ? parsed.recentOrders : [],
         orders: Array.isArray(parsed.orders) ? parsed.orders : defaultOrders,
         orderSeq: parsed.orderSeq || 2,
       };
@@ -223,6 +224,7 @@ function loadInitialState() {
     categories: [...defaultCategories],
     products: [...defaultProducts],
     cart: [],
+    recentOrders: [],
     orders: [...defaultOrders],
     orderSeq: 2,
   };
@@ -233,6 +235,7 @@ const state = reactive(loadInitialState());
 watch(
   () => ({
     cart: state.cart,
+    recentOrders: state.recentOrders,
     store: state.store,
     products: state.products,
     orders: state.orders,
@@ -403,6 +406,18 @@ export function usePesanyStore() {
     state.cart.splice(0, state.cart.length);
   }
 
+  function saveRecentOrder(order) {
+    const entry = {
+      orderCode: order.orderCode,
+      totalAmount: order.totalAmount,
+      createdAt: order.createdAt,
+    };
+    state.recentOrders = [
+      entry,
+      ...state.recentOrders.filter((r) => r.orderCode !== entry.orderCode),
+    ].slice(0, 5);
+  }
+
   async function placeOrder(checkoutData) {
     const payload = {
       customerName: checkoutData.customerName.trim(),
@@ -437,6 +452,7 @@ export function usePesanyStore() {
     if (state.backendMode === 'cloud') {
       const data = await api.createOrder(state.store.slug || DEFAULT_SLUG, payload);
       clearCart();
+      saveRecentOrder(data.order);
       return data.order;
     }
 
@@ -460,6 +476,7 @@ export function usePesanyStore() {
     };
     state.orders.unshift(newOrder);
     clearCart();
+    saveRecentOrder(newOrder);
     return newOrder;
   }
 

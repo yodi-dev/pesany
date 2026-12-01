@@ -2,6 +2,15 @@
 
 Semua perubahan penting pada proyek **Pesany** dicatat di dokumen ini.
 
+## [1.2.2] - 2026-12-01
+### Fixed
+- Memperbaiki bug di [CartCheckoutModal.vue](./src/components/CartCheckoutModal.vue) di mana tombol "Lanjut Isi Data Pengiriman" dan "Buat Pesanan Sekarang" tampil bersamaan pada langkah keranjang karena `<p v-if="submitError">` memutus rantai `v-if / v-else`.
+
+### Added & Changed
+- **Mobile-First Bottom Navigation:** Menambahkan navigasi bawah (**Order** & **Lacak**) di [App.vue](./src/App.vue) dengan *sticky cart bar* diposisikan rapi di atasnya.
+- **Lacak Pesanan 1-Tap:** Menyimpan riwayat 5 pesanan terakhir secara otomatis di perangkat pelanggan (`localStorage`) dan menyertakan tautan lacak langsung di pesan WhatsApp ([format.js](./src/utils/format.js)).
+- Merapikan tata letak footer dan jarak aman bawah (*safe area*).
+
 ## [1.2.1] - 2026-12-01
 ### Changed
 - Menambahkan `wrangler` sebagai devDependency dan mengonfigurasi binding produksi Cloudflare D1 (`pesany-db`) & R2 (`pesany-media`) pada [wrangler.jsonc](./wrangler.jsonc).

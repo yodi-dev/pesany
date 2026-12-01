@@ -528,6 +528,14 @@ async function submitCheckout() {
           </div>
         </div>
 
+        <p
+          v-if="submitError && step === 'checkout'"
+          role="alert"
+          class="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700"
+        >
+          {{ submitError }}
+        </p>
+
         <button
           v-if="step === 'cart'"
           type="button"
@@ -537,16 +545,8 @@ async function submitCheckout() {
           Lanjut Isi Data Pengiriman
         </button>
 
-        <p
-          v-if="submitError"
-          role="alert"
-          class="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700"
-        >
-          {{ submitError }}
-        </p>
-
         <button
-          v-else
+          v-else-if="step === 'checkout'"
           type="submit"
           form="checkout-form"
           :disabled="isSubmitting"

@@ -51,6 +51,12 @@ export function buildOrderWhatsAppUrl(order, store) {
         ? '\nOngkir: Konfirmasi via WA'
         : '';
 
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://pesany.awanbeo.my.id';
+  const trackUrl = `${origin}/order/${encodeURIComponent(String(order.orderCode || '').replace(/^#/, ''))}`;
+
   const message = [
     `Halo *${store.name}*, saya mau konfirmasi pesanan:`,
     '',
@@ -66,6 +72,7 @@ export function buildOrderWhatsAppUrl(order, store) {
     `*Total:* ${formatRupiah(order.totalAmount)}`,
     order.notes ? `*Catatan Tambahan:* ${order.notes}` : '',
     '',
+    `Lacak status: ${trackUrl}`,
     'Mohon diproses ya kak, terima kasih!',
   ]
     .filter((line) => line !== undefined && line !== null)

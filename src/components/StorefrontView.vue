@@ -191,10 +191,10 @@ function quickAdd(product) {
         </article>
       </div>
 
-    <!-- Sticky Floating Cart Bar -->
+    <!-- Sticky Floating Cart Bar (sits cleanly above bottom nav) -->
     <div
       v-if="cartCount > 0"
-      class="fixed inset-x-0 bottom-0 z-30 p-3 sm:p-4 pointer-events-none"
+      class="fixed inset-x-0 bottom-[4.5rem] z-30 px-3 sm:px-4 pointer-events-none"
     >
       <div class="mx-auto max-w-lg pointer-events-auto">
         <button
