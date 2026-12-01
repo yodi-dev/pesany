@@ -1,29 +1,40 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "pesany",
-  "main": "worker/index.js",
-  "compatibility_date": "2026-10-19",
-  "observability": {
-    "enabled": true
-  },
-  "assets": {
-    "directory": "./dist",
-    "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
-  },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "pesany-db",
-      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
-      "migrations_dir": "migrations"
-    }
-  ],
-  "r2_buckets": [
-    {
-      "binding": "BUCKET",
-      "bucket_name": "pesany-media"
-    }
-  ]
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "pesany",
+	"main": "worker/index.js",
+	"compatibility_date": "2026-10-19",
+	"observability": {
+		"enabled": true
+	},
+	"assets": {
+		"directory": "./dist",
+		"binding": "ASSETS",
+		"not_found_handling": "single-page-application",
+		"run_worker_first": [
+			"/api/*"
+		]
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "pesany-db",
+			"database_id": "33aedfb1-05fe-4e34-8510-c7579ff51047",
+			"migrations_dir": "migrations"
+		},
+		{
+			"binding": "pesany_db",
+			"database_name": "pesany-db",
+			"database_id": "33aedfb1-05fe-4e34-8510-c7579ff51047"
+		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "BUCKET",
+			"bucket_name": "pesany-media"
+		},
+		{
+			"bucket_name": "pesany-media",
+			"binding": "pesany_media"
+		}
+	]
 }

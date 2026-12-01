@@ -2,6 +2,11 @@
 
 Semua perubahan penting pada proyek **Pesany** dicatat di dokumen ini.
 
+## [1.2.1] - 2026-12-01
+### Changed
+- Menambahkan `wrangler` sebagai devDependency dan mengonfigurasi binding produksi Cloudflare D1 (`pesany-db`) & R2 (`pesany-media`) pada [wrangler.jsonc](./wrangler.jsonc).
+- Deploy live ke `https://pesany.dykhazta.workers.dev`.
+
 ## [1.2.0] - 2026-12-01
 ### Added
 - **Upload Foto Menu ke Cloudflare R2:**
