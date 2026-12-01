@@ -252,6 +252,28 @@ async function handleToggleOpen() {
   await saveStoreSettings();
   emit('notify', state.store.isOpen ? 'Toko dibuka' : 'Toko ditutup');
 }
+
+async function handleQrisPhoto(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  uploadingPhoto.value = true;
+  try {
+    state.store.qrisImageUrl = await uploadProductImage(file);
+    await saveStoreSettings();
+    emit('notify', 'Gambar QRIS berhasil diperbarui');
+  } catch (err) {
+    emit('notify', err.message || 'Gagal mengunggah QRIS');
+  } finally {
+    uploadingPhoto.value = false;
+    event.target.value = '';
+  }
+}
+
+async function handleRemoveQris() {
+  state.store.qrisImageUrl = '';
+  await saveStoreSettings();
+  emit('notify', 'Gambar QRIS dihapus');
+}
 </script>
 
 <template>
@@ -801,14 +823,85 @@ async function handleToggleOpen() {
           />
         </div>
 
-        <div class="space-y-1">
-          <label for="set-pay" class="block text-xs font-bold text-stone-700">Info Rekening / QRIS</label>
-          <input
-            id="set-pay"
-            v-model="state.store.paymentNote"
-            type="text"
-            class="w-full min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm"
-          />
+        <!-- Pengaturan Pembayaran Transfer & QRIS -->
+        <div class="pt-3 border-t border-stone-100 space-y-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-stone-500">
+            Pengaturan Transfer & QRIS
+          </h3>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="space-y-1">
+              <label for="set-bank" class="block text-xs font-bold text-stone-700">Bank / E-Wallet</label>
+              <input
+                id="set-bank"
+                v-model="state.store.bankName"
+                type="text"
+                placeholder="Mis. BRI / DANA"
+                class="w-full min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div class="space-y-1">
+              <label for="set-acc-num" class="block text-xs font-bold text-stone-700">No. Rekening / HP</label>
+              <input
+                id="set-acc-num"
+                v-model="state.store.bankAccountNumber"
+                type="text"
+                inputmode="numeric"
+                placeholder="1234-5678-9012"
+                class="w-full min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm font-mono"
+              />
+            </div>
+            <div class="space-y-1">
+              <label for="set-acc-name" class="block text-xs font-bold text-stone-700">Atas Nama</label>
+              <input
+                id="set-acc-name"
+                v-model="state.store.bankAccountName"
+                type="text"
+                placeholder="Sari Rahayu"
+                class="w-full min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <label for="set-pay" class="block text-xs font-bold text-stone-700">Catatan Pembayaran (Opsional)</label>
+            <input
+              id="set-pay"
+              v-model="state.store.paymentNote"
+              type="text"
+              placeholder="Mis. Kirim bukti transfer saat konfirmasi WA"
+              class="w-full min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div class="space-y-2">
+            <label for="set-qris" class="block text-xs font-bold text-stone-700">
+              Gambar QRIS Toko (Opsional — otomatis dikompres WebP)
+            </label>
+            <div class="flex flex-wrap items-center gap-3">
+              <input
+                id="set-qris"
+                type="file"
+                accept="image/*"
+                :disabled="uploadingPhoto"
+                class="text-xs text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-red-50 file:px-3 file:py-2 file:text-xs file:font-bold file:text-red-700 hover:file:bg-red-100 cursor-pointer"
+                @change="handleQrisPhoto"
+              />
+              <div v-if="state.store.qrisImageUrl" class="flex items-center gap-2">
+                <img
+                  :src="state.store.qrisImageUrl"
+                  alt="QRIS Toko"
+                  class="h-14 w-14 rounded-xl object-contain border border-stone-200 bg-white p-0.5"
+                />
+                <button
+                  type="button"
+                  class="rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-semibold text-stone-600 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                  @click="handleRemoveQris"
+                >
+                  Hapus QRIS
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="pt-2">

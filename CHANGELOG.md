@@ -2,6 +2,12 @@
 
 Semua perubahan penting pada proyek **Pesany** dicatat di dokumen ini.
 
+## [1.4.1] - 2026-12-01
+### Added & Improved
+- **Upgrade Pembayaran Transfer & QRIS ([0002_payment_fields.sql](./migrations/0002_payment_fields.sql), [OwnerDashboardView.vue](./src/components/OwnerDashboardView.vue), [CartCheckoutModal.vue](./src/components/CartCheckoutModal.vue)):**
+  - Pengaturan Toko kini mendukung input terstruktur **Bank / E-Wallet**, **No. Rekening / HP**, **Atas Nama**, serta **Upload Gambar QRIS** ke Cloudflare R2 (otomatis dikompres WebP).
+  - Halaman Checkout pembeli menampilkan kartu pembayaran lengkap dengan nominal total, tombol **Salin** nomor rekening 1-tap, dan gambar QRIS toko.
+
 ## [1.4.0] - 2026-12-01
 ### Added & Improved (Owner Dashboard)
 - **Kelola Varian Menu:** Pemilik kini bisa menambah, mengedit, dan menghapus varian/ukuran beserta harganya masing-masing langsung di form Tambah/Edit Menu ([OwnerDashboardView.vue](./src/components/OwnerDashboardView.vue) & [worker/index.js](./worker/index.js)).

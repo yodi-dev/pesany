@@ -85,6 +85,10 @@ function mapStorePublic(row) {
     deliveryMode: row.delivery_mode,
     flatDeliveryFee: Number(row.flat_delivery_fee || 0),
     paymentNote: row.payment_note,
+    bankName: row.bank_name || '',
+    bankAccountNumber: row.bank_account_number || '',
+    bankAccountName: row.bank_account_name || '',
+    qrisImageUrl: row.qris_image_url || '',
   };
 }
 
@@ -818,7 +822,11 @@ app.patch('/api/owner/store', async (c) => {
       area_note = COALESCE(?, area_note),
       delivery_mode = COALESCE(?, delivery_mode),
       flat_delivery_fee = COALESCE(?, flat_delivery_fee),
-      payment_note = COALESCE(?, payment_note)
+      payment_note = COALESCE(?, payment_note),
+      bank_name = COALESCE(?, bank_name),
+      bank_account_number = COALESCE(?, bank_account_number),
+      bank_account_name = COALESCE(?, bank_account_name),
+      qris_image_url = COALESCE(?, qris_image_url)
     WHERE id = ?`
   )
     .bind(
@@ -831,6 +839,10 @@ app.patch('/api/owner/store', async (c) => {
       body.deliveryMode ?? null,
       body.flatDeliveryFee !== undefined ? Number(body.flatDeliveryFee) : null,
       body.paymentNote ?? null,
+      body.bankName ?? null,
+      body.bankAccountNumber ?? null,
+      body.bankAccountName ?? null,
+      body.qrisImageUrl ?? null,
       storeId
     )
     .run();

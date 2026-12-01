@@ -15,7 +15,11 @@ const defaultStoreSettings = {
   areaNote: 'Gratis antar area desa & sekitar (±3 km)',
   deliveryMode: 'included', // 'included' | 'flat' | 'wa_confirm'
   flatDeliveryFee: 3000,
-  paymentNote: 'BRI 1234-5678-9012 a.n. Sari Rahayu (atau QRIS saat diantar)',
+  paymentNote: 'Kirim bukti transfer saat konfirmasi ke WhatsApp ya kak',
+  bankName: 'BRI',
+  bankAccountNumber: '1234-5678-9012',
+  bankAccountName: 'Sari Rahayu',
+  qrisImageUrl: '',
 };
 
 const defaultCategories = [
@@ -660,6 +664,10 @@ export function usePesanyStore() {
         deliveryMode: state.store.deliveryMode,
         flatDeliveryFee: state.store.flatDeliveryFee,
         paymentNote: state.store.paymentNote,
+        bankName: state.store.bankName,
+        bankAccountNumber: state.store.bankAccountNumber,
+        bankAccountName: state.store.bankAccountName,
+        qrisImageUrl: state.store.qrisImageUrl,
       });
     }
   }

@@ -12,6 +12,9 @@ import {
   Store,
   CalendarClock,
   AlertCircle,
+  Copy,
+  Check,
+  Landmark,
 } from '@lucide/vue';
 import { usePesanyStore } from '../store/usePesanyStore';
 import { formatRupiah, buildOrderWhatsAppUrl } from '../utils/format';
@@ -37,7 +40,22 @@ const step = ref('cart'); // 'cart' | 'checkout' | 'success'
 const createdOrder = ref(null);
 const isSubmitting = ref(false);
 const submitError = ref('');
+const copiedAccount = ref(false);
 let cleanupDismiss = () => {};
+
+async function copyBankAccount() {
+  const acc = String(state.store.bankAccountNumber || '').trim();
+  if (!acc) return;
+  try {
+    await navigator.clipboard.writeText(acc);
+    copiedAccount.value = true;
+    setTimeout(() => {
+      copiedAccount.value = false;
+    }, 2000);
+  } catch {
+    // Ignore clipboard error
+  }
+}
 
 const form = reactive({
   customerName: '',
@@ -417,12 +435,64 @@ async function submitCheckout() {
               Transfer / QRIS
             </label>
           </div>
-          <p
+          <div
             v-if="form.paymentMethod === 'Transfer / QRIS'"
-            class="text-xs text-stone-600 bg-stone-50 border border-stone-200 rounded-xl p-2.5"
+            class="rounded-xl bg-stone-50 border border-stone-200 p-3.5 space-y-3"
           >
-            Info bayar: <strong>{{ state.store.paymentNote }}</strong>
-          </p>
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-stone-600">Total yang ditransfer:</span>
+              <span class="font-extrabold text-red-600 text-sm tabular-nums">{{ formatRupiah(grandTotal) }}</span>
+            </div>
+
+            <!-- Bank Transfer Info -->
+            <div
+              v-if="state.store.bankAccountNumber"
+              class="flex items-center justify-between gap-2 rounded-xl bg-white border border-stone-200 px-3 py-2.5"
+            >
+              <div class="flex items-center gap-2.5 min-w-0">
+                <Landmark class="w-4 h-4 text-red-600 shrink-0" aria-hidden="true" />
+                <div class="min-w-0">
+                  <p class="text-[11px] font-bold text-stone-500 uppercase">
+                    {{ state.store.bankName || 'Transfer' }}
+                    <span v-if="state.store.bankAccountName">• a.n. {{ state.store.bankAccountName }}</span>
+                  </p>
+                  <p class="text-sm font-extrabold font-mono text-stone-900 truncate">
+                    {{ state.store.bankAccountNumber }}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="shrink-0 inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer"
+                :class="
+                  copiedAccount
+                    ? 'border-green-300 bg-green-50 text-green-700'
+                    : 'border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100'
+                "
+                @click="copyBankAccount"
+              >
+                <Check v-if="copiedAccount" class="w-3.5 h-3.5" aria-hidden="true" />
+                <Copy v-else class="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{{ copiedAccount ? 'Tersalin' : 'Salin' }}</span>
+              </button>
+            </div>
+
+            <!-- QRIS Image -->
+            <div v-if="state.store.qrisImageUrl" class="text-center space-y-1.5 pt-1">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                Atau Scan QRIS
+              </p>
+              <img
+                :src="state.store.qrisImageUrl"
+                alt="QRIS Pembayaran"
+                class="mx-auto max-h-56 w-auto rounded-xl border border-stone-200 bg-white p-2 shadow-xs"
+              />
+            </div>
+
+            <p v-if="state.store.paymentNote" class="text-xs text-stone-600 leading-relaxed">
+              {{ state.store.paymentNote }}
+            </p>
+          </div>
         </fieldset>
 
         <!-- Catatan Tambahan -->
