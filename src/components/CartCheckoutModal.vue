@@ -21,7 +21,7 @@ const props = defineProps({
   open: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['close']);
+const emit = defineEmits(['close', 'track-order']);
 
 const {
   state,
@@ -483,6 +483,14 @@ async function submitCheckout() {
             <MessageCircle class="w-5 h-5" />
             Konfirmasi Pesanan ke WhatsApp
           </a>
+
+          <button
+            type="button"
+            class="w-full min-h-11 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-bold text-red-700 hover:bg-red-100 transition cursor-pointer"
+            @click="emit('track-order', createdOrder.orderCode); handleClose()"
+          >
+            Lacak Status Pesanan
+          </button>
 
           <button
             type="button"

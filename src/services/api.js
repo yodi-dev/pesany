@@ -33,6 +33,31 @@ export const api = {
     });
   },
 
+  trackOrder(slug, orderCode) {
+    const cleanCode = String(orderCode || '').replace(/^#/, '');
+    const path = slug
+      ? `/api/store/${encodeURIComponent(slug)}/orders/${encodeURIComponent(cleanCode)}`
+      : `/api/store/orders/${encodeURIComponent(cleanCode)}`;
+    return request(path);
+  },
+
+  async uploadImage(file) {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch('/api/owner/upload', {
+      method: 'POST',
+      credentials: 'include',
+      body: formData,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data.error || `Upload gagal (${res.status})`);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  },
+
   ownerLogin(slug, pin) {
     return request('/api/owner/login', {
       method: 'POST',

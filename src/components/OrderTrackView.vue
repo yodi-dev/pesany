@@ -1,0 +1,225 @@
+<script setup>
+import { ref, watch, computed, onMounted } from 'vue';
+import {
+  Search,
+  Clock,
+  ChefHat,
+  Truck,
+  CheckCircle2,
+  XCircle,
+  MessageCircle,
+  ArrowLeft,
+  AlertCircle,
+} from '@lucide/vue';
+import { usePesanyStore } from '../store/usePesanyStore';
+import { formatRupiah, formatDateTime, normalizeWaNumber } from '../utils/format';
+
+const props = defineProps({
+  initialCode: { type: String, default: '' },
+});
+
+const emit = defineEmits(['back']);
+
+const { trackOrder } = usePesanyStore();
+
+const codeInput = ref(props.initialCode || '');
+const loading = ref(false);
+const errorMsg = ref('');
+const trackedOrder = ref(null);
+
+const steps = [
+  { id: 'pending', label: 'Menunggu Konfirmasi', icon: Clock },
+  { id: 'processing', label: 'Sedang Diproses', icon: ChefHat },
+  { id: 'delivering', label: 'Sedang Diantar', icon: Truck },
+  { id: 'completed', label: 'Selesai', icon: CheckCircle2 },
+];
+
+const currentStepIndex = computed(() => {
+  if (!trackedOrder.value) return -1;
+  return steps.findIndex((s) => s.id === trackedOrder.value.status);
+});
+
+const waHelpUrl = computed(() => {
+  if (!trackedOrder.value) return '#';
+  const phone = normalizeWaNumber(trackedOrder.value.storeWaNumber);
+  const msg = `Halo *${trackedOrder.value.storeName}*, saya mau menanyakan status pesanan *${trackedOrder.value.orderCode}*.`;
+  return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+});
+
+async function handleLookup() {
+  const clean = codeInput.value.trim();
+  if (!clean) return;
+  loading.value = true;
+  errorMsg.value = '';
+  try {
+    trackedOrder.value = await trackOrder(clean);
+  } catch (err) {
+    trackedOrder.value = null;
+    errorMsg.value = err.message || 'Pesanan tidak ditemukan.';
+  } finally {
+    loading.value = false;
+  }
+}
+
+watch(
+  () => props.initialCode,
+  (val) => {
+    if (val) {
+      codeInput.value = val;
+      handleLookup();
+    }
+  }
+);
+
+onMounted(() => {
+  if (props.initialCode) {
+    handleLookup();
+  }
+});
+</script>
+
+<template>
+  <div class="mx-auto max-w-lg px-4 py-6 space-y-5">
+    <div class="flex items-center gap-2">
+      <button
+        type="button"
+        class="inline-flex h-9 items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 text-xs font-bold text-stone-700 hover:bg-stone-50 cursor-pointer"
+        @click="emit('back')"
+      >
+        <ArrowLeft class="w-4 h-4" aria-hidden="true" />
+        Kembali ke Menu
+      </button>
+    </div>
+
+    <div class="rounded-2xl bg-white border border-stone-200 p-5 shadow-xs space-y-4">
+      <div>
+        <h1 class="text-lg font-extrabold text-stone-900">Lacak Status Pesanan</h1>
+        <p class="text-xs text-stone-500 mt-0.5">
+          Masukkan kode order kamu (contoh: <span class="font-mono font-semibold">PSN-001</span>).
+        </p>
+      </div>
+
+      <form class="flex gap-2" @submit.prevent="handleLookup">
+        <label for="track-code" class="sr-only">Kode Order</label>
+        <input
+          id="track-code"
+          v-model="codeInput"
+          type="text"
+          required
+          placeholder="Contoh: PSN-001"
+          class="flex-1 min-h-11 rounded-xl border border-stone-300 px-3.5 py-2 text-sm uppercase font-mono text-stone-900 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-600/20"
+        />
+        <button
+          type="submit"
+          :disabled="loading"
+          class="min-h-11 inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700 disabled:bg-stone-300 cursor-pointer"
+        >
+          <Search class="w-4 h-4" aria-hidden="true" />
+          <span>{{ loading ? 'Cek...' : 'Cek' }}</span>
+        </button>
+      </form>
+
+      <div
+        v-if="errorMsg"
+        role="alert"
+        class="flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700"
+      >
+        <AlertCircle class="w-4 h-4 shrink-0" aria-hidden="true" />
+        <span>{{ errorMsg }}</span>
+      </div>
+    </div>
+
+    <!-- Tracked Result -->
+    <div
+      v-if="trackedOrder"
+      class="rounded-2xl bg-white border border-stone-200 p-5 shadow-xs space-y-5"
+    >
+      <div class="flex items-start justify-between gap-2 border-b border-stone-100 pb-3">
+        <div>
+          <p class="text-xs font-bold uppercase tracking-wider text-red-600">
+            {{ trackedOrder.orderCode }}
+          </p>
+          <h2 class="text-base font-bold text-stone-900 mt-0.5">
+            Pesanan Kak {{ trackedOrder.customerFirstName }}
+          </h2>
+          <p class="text-xs text-stone-500">
+            {{ formatDateTime(trackedOrder.createdAt) }} •
+            {{ trackedOrder.deliveryType === 'pickup' ? 'Ambil Sendiri' : 'Diantar' }}
+          </p>
+        </div>
+        <span class="text-sm font-extrabold text-red-600 tabular-nums">
+          {{ formatRupiah(trackedOrder.totalAmount) }}
+        </span>
+      </div>
+
+      <!-- Cancelled Notice -->
+      <div
+        v-if="trackedOrder.status === 'cancelled'"
+        class="flex items-center gap-2.5 rounded-xl bg-stone-100 p-3.5 text-sm font-semibold text-stone-700"
+      >
+        <XCircle class="w-5 h-5 text-stone-500 shrink-0" aria-hidden="true" />
+        <span>Pesanan ini dibatalkan. Silakan hubungi penjual via WhatsApp jika ada pertanyaan.</span>
+      </div>
+
+      <!-- 4-Step Progress -->
+      <ol v-else class="space-y-3">
+        <li
+          v-for="(step, idx) in steps"
+          :key="step.id"
+          class="flex items-center gap-3"
+        >
+          <div
+            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition"
+            :class="
+              idx <= currentStepIndex
+                ? 'border-red-600 bg-red-600 text-white'
+                : 'border-stone-200 bg-stone-50 text-stone-400'
+            "
+          >
+            <component :is="step.icon" class="w-4 h-4" aria-hidden="true" />
+          </div>
+          <span
+            class="text-sm"
+            :class="
+              idx <= currentStepIndex
+                ? 'font-bold text-stone-900'
+                : 'font-medium text-stone-400'
+            "
+          >
+            {{ step.label }}
+          </span>
+        </li>
+      </ol>
+
+      <!-- Items -->
+      <div class="border-t border-stone-100 pt-3 space-y-1.5">
+        <p class="text-xs font-bold uppercase tracking-wider text-stone-500">Rincian Menu</p>
+        <ul class="space-y-1 text-sm">
+          <li
+            v-for="(item, idx) in trackedOrder.items"
+            :key="idx"
+            class="flex justify-between text-stone-700"
+          >
+            <span>
+              <strong>{{ item.qty }}x</strong> {{ item.productName }}
+              <span v-if="item.variantName" class="text-xs text-stone-500">({{ item.variantName }})</span>
+            </span>
+            <span class="font-semibold tabular-nums">
+              {{ formatRupiah(item.unitPrice * item.qty) }}
+            </span>
+          </li>
+        </ul>
+      </div>
+
+      <a
+        :href="waHelpUrl"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="w-full min-h-11 inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-green-700 transition"
+      >
+        <MessageCircle class="w-4 h-4" aria-hidden="true" />
+        Tanya Penjual via WhatsApp
+      </a>
+    </div>
+  </div>
+</template>

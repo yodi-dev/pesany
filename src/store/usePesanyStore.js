@@ -1,5 +1,6 @@
 import { reactive, computed, watch } from 'vue';
 import { api } from '../services/api';
+import { compressImageToWebP, fileToDataUrl } from '../utils/imageCompress';
 
 const STORAGE_KEY = 'pesany_prototype_v1';
 const DEFAULT_SLUG = 'dapur-mbak-sari';
@@ -499,6 +500,7 @@ export function usePesanyStore() {
         price: Number(productInput.price) || 0,
         description: productInput.description.trim(),
         emoji: productInput.emoji || '🥟',
+        imageUrl: productInput.imageUrl || '',
         isPreOrder: Boolean(productInput.isPreOrder),
         minPoDays: Number(productInput.minPoDays || 1),
       });
@@ -514,11 +516,66 @@ export function usePesanyStore() {
       price: Number(productInput.price) || 0,
       emoji: productInput.emoji || '🥟',
       bgClass: 'from-red-50 to-orange-50',
+      imageUrl: productInput.imageUrl || '',
       isAvailable: true,
       isPreOrder: Boolean(productInput.isPreOrder),
       minPoDays: Number(productInput.minPoDays || 1),
       variants: [],
     });
+  }
+
+  async function uploadProductImage(file) {
+    const compressed = await compressImageToWebP(file);
+    if (state.backendMode === 'cloud') {
+      const data = await api.uploadImage(compressed);
+      return data.url;
+    }
+    return fileToDataUrl(compressed);
+  }
+
+  async function updateProductImage(productId, imageUrl) {
+    const prod = state.products.find((p) => p.id === productId);
+    if (!prod) return;
+    const prev = prod.imageUrl || '';
+    prod.imageUrl = imageUrl;
+    if (state.backendMode === 'cloud') {
+      try {
+        await api.updateProduct(productId, { imageUrl });
+      } catch (err) {
+        prod.imageUrl = prev;
+        throw err;
+      }
+    }
+  }
+
+  async function trackOrder(orderCode, slug = state.store.slug || DEFAULT_SLUG) {
+    const clean = String(orderCode || '').replace(/^#/, '').trim();
+    if (!clean) throw new Error('Kode order wajib diisi.');
+
+    if (state.backendMode === 'cloud') {
+      const data = await api.trackOrder(slug, clean);
+      return data.order;
+    }
+
+    const matched = state.orders.find(
+      (o) => o.orderCode.replace(/^#/, '').toUpperCase() === clean.toUpperCase()
+    );
+    if (!matched) {
+      throw new Error('Pesanan tidak ditemukan. Periksa kembali kode order.');
+    }
+    return {
+      orderCode: matched.orderCode,
+      customerFirstName: String(matched.customerName || '').split(' ')[0],
+      deliveryType: matched.deliveryType,
+      scheduleType: matched.scheduleType,
+      scheduledAt: matched.scheduledAt,
+      totalAmount: matched.totalAmount,
+      status: matched.status,
+      createdAt: matched.createdAt,
+      storeName: state.store.name,
+      storeWaNumber: state.store.waNumber,
+      items: matched.items,
+    };
   }
 
   async function deleteProduct(productId) {
@@ -580,6 +637,9 @@ export function usePesanyStore() {
     updateOrderStatus,
     toggleProductAvailability,
     addProduct,
+    uploadProductImage,
+    updateProductImage,
+    trackOrder,
     deleteProduct,
     saveStoreSettings,
     resetDemoData,

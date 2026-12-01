@@ -322,6 +322,83 @@ async function handleCreateOrder(c, slug) {
 app.post('/api/store/orders', (c) => handleCreateOrder(c, DEFAULT_SLUG));
 app.post('/api/store/:slug/orders', (c) => handleCreateOrder(c, c.req.param('slug')));
 
+async function handleTrackOrder(c, slug, rawCode) {
+  const normalized = rawCode.startsWith('#') ? rawCode : `#${rawCode}`;
+  const storeRow = await c.env.DB.prepare(
+    'SELECT id, name, wa_number FROM stores WHERE slug = ? LIMIT 1'
+  )
+    .bind(slug)
+    .first();
+
+  if (!storeRow) {
+    return c.json({ error: 'Toko tidak ditemukan.' }, 404);
+  }
+
+  const orderRow = await c.env.DB.prepare(
+    'SELECT id, order_code, customer_name, delivery_type, schedule_type, scheduled_at, total_amount, status, created_at FROM orders WHERE store_id = ? AND UPPER(order_code) = UPPER(?) LIMIT 1'
+  )
+    .bind(storeRow.id, normalized)
+    .first();
+
+  if (!orderRow) {
+    return c.json({ error: 'Pesanan tidak ditemukan. Periksa kembali kode order.' }, 404);
+  }
+
+  const itemsRes = await c.env.DB.prepare(
+    'SELECT product_name, variant_name, unit_price, qty FROM order_items WHERE order_id = ?'
+  )
+    .bind(orderRow.id)
+    .all();
+
+  const firstName = String(orderRow.customer_name || '').split(' ')[0];
+
+  return c.json({
+    order: {
+      orderCode: orderRow.order_code,
+      customerFirstName: firstName,
+      deliveryType: orderRow.delivery_type,
+      scheduleType: orderRow.schedule_type,
+      scheduledAt: orderRow.scheduled_at,
+      totalAmount: Number(orderRow.total_amount),
+      status: orderRow.status,
+      createdAt: orderRow.created_at,
+      storeName: storeRow.name,
+      storeWaNumber: storeRow.wa_number,
+      items: (itemsRes.results || []).map((it) => ({
+        productName: it.product_name,
+        variantName: it.variant_name,
+        unitPrice: Number(it.unit_price),
+        qty: Number(it.qty),
+      })),
+    },
+  });
+}
+
+app.get('/api/store/orders/:orderCode', (c) =>
+  handleTrackOrder(c, DEFAULT_SLUG, c.req.param('orderCode'))
+);
+app.get('/api/store/:slug/orders/:orderCode', (c) =>
+  handleTrackOrder(c, c.req.param('slug'), c.req.param('orderCode'))
+);
+
+// Public R2 Media Serving
+app.get('/api/media/*', async (c) => {
+  if (!c.env.BUCKET) {
+    return c.text('Media storage not configured', 404);
+  }
+  const key = c.req.path.replace(/^\/api\/media\//, '');
+  if (!key) return c.text('Not found', 404);
+
+  const object = await c.env.BUCKET.get(key);
+  if (!object) return c.text('Not found', 404);
+
+  const headers = new Headers();
+  object.writeHttpMetadata(headers);
+  headers.set('etag', object.httpEtag);
+  headers.set('cache-control', 'public, max-age=31536000, immutable');
+  return new Response(object.body, { headers });
+});
+
 // ==========================================
 // OWNER AUTH & DASHBOARD API
 // ==========================================
@@ -515,16 +592,17 @@ app.post('/api/owner/products', async (c) => {
   const categoryId = String(body?.categoryId || 'dimsum');
   const description = String(body?.description || '').trim();
   const emoji = String(body?.emoji || '🍽️').trim() || '🍽️';
+  const imageUrl = String(body?.imageUrl || '').trim();
   const isPreOrder = body?.isPreOrder ? 1 : 0;
   const minPoDays = Number(body?.minPoDays || (isPreOrder ? 1 : 0));
 
   await c.env.DB.prepare(
     `INSERT INTO products (
       id, store_id, category_id, name, description, price, emoji,
-      bg_class, is_available, is_preorder, min_po_days, variants_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'from-red-50 to-orange-50', 1, ?, ?, '[]')`
+      bg_class, image_url, is_available, is_preorder, min_po_days, variants_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'from-red-50 to-orange-50', ?, 1, ?, ?, '[]')`
   )
-    .bind(id, storeId, categoryId, name, description, price, emoji, isPreOrder, minPoDays)
+    .bind(id, storeId, categoryId, name, description, price, emoji, imageUrl, isPreOrder, minPoDays)
     .run();
 
   return c.json(
@@ -537,7 +615,7 @@ app.post('/api/owner/products', async (c) => {
         price,
         emoji,
         bgClass: 'from-red-50 to-orange-50',
-        imageUrl: '',
+        imageUrl,
         isAvailable: true,
         isPreOrder: Boolean(isPreOrder),
         minPoDays,
@@ -561,7 +639,44 @@ app.patch('/api/owner/products/:id', async (c) => {
       .run();
   }
 
+  if (typeof body?.imageUrl === 'string') {
+    await c.env.DB.prepare(
+      'UPDATE products SET image_url = ? WHERE id = ? AND store_id = ?'
+    )
+      .bind(body.imageUrl.trim(), productId, storeId)
+      .run();
+  }
+
   return c.json({ ok: true });
+});
+
+app.post('/api/owner/upload', async (c) => {
+  const storeId = c.get('storeId');
+  if (!c.env.BUCKET) {
+    return c.json({ error: 'R2 Bucket belum dikonfigurasi.' }, 501);
+  }
+
+  const formData = await c.req.formData().catch(() => null);
+  const file = formData?.get('file');
+  if (!file || typeof file === 'string') {
+    return c.json({ error: 'File gambar wajib disertakan.' }, 400);
+  }
+
+  const allowedTypes = new Set(['image/webp', 'image/jpeg', 'image/png']);
+  if (!allowedTypes.has(file.type)) {
+    return c.json({ error: 'Format gambar harus WebP, JPG, atau PNG.' }, 400);
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    return c.json({ error: 'Ukuran gambar maksimal 2 MB.' }, 400);
+  }
+
+  const ext = file.type === 'image/png' ? 'png' : file.type === 'image/jpeg' ? 'jpg' : 'webp';
+  const key = `stores/${storeId}/${crypto.randomUUID()}.${ext}`;
+  await c.env.BUCKET.put(key, await file.arrayBuffer(), {
+    httpMetadata: { contentType: file.type },
+  });
+
+  return c.json({ url: `/api/media/${key}` }, 201);
 });
 
 app.delete('/api/owner/products/:id', async (c) => {

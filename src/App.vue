@@ -4,6 +4,7 @@ import { ShoppingBag, Heart, Store, LogOut } from '@lucide/vue';
 import StorefrontView from './components/StorefrontView.vue';
 import OwnerDashboardView from './components/OwnerDashboardView.vue';
 import OwnerLoginView from './components/OwnerLoginView.vue';
+import OrderTrackView from './components/OrderTrackView.vue';
 import ProductDetailModal from './components/ProductDetailModal.vue';
 import CartCheckoutModal from './components/CartCheckoutModal.vue';
 import { usePesanyStore } from './store/usePesanyStore';
@@ -30,8 +31,17 @@ const isOwnerRoute = computed(() =>
   currentPath.value === '/owner' || currentPath.value.startsWith('/owner/')
 );
 
+const isTrackRoute = computed(() =>
+  currentPath.value === '/lacak' || currentPath.value.startsWith('/order/')
+);
+
+const trackOrderCode = computed(() => {
+  if (!currentPath.value.startsWith('/order/')) return '';
+  return decodeURIComponent(currentPath.value.replace(/^\/order\//, '').split('/')[0] || '');
+});
+
 const storeSlug = computed(() => {
-  if (isOwnerRoute.value) return 'dapur-mbak-sari';
+  if (isOwnerRoute.value || isTrackRoute.value) return 'dapur-mbak-sari';
   const clean = currentPath.value.replace(/^\/+|\/+$/g, '');
   return clean || 'dapur-mbak-sari';
 });
@@ -184,6 +194,12 @@ async function handleOwnerLogout() {
         />
       </template>
 
+      <OrderTrackView
+        v-else-if="isTrackRoute"
+        :initial-code="trackOrderCode"
+        @back="navigate('/')"
+      />
+
       <StorefrontView
         v-else
         @select-product="selectedProduct = $event"
@@ -195,7 +211,7 @@ async function handleOwnerLogout() {
     <!-- Footer -->
     <footer
       class="border-t border-stone-200 bg-white py-5 px-4 text-center text-xs text-stone-500"
-      :class="!isOwnerRoute && cartCount > 0 ? 'pb-24' : 'pb-6'"
+      :class="!isOwnerRoute && !isTrackRoute && cartCount > 0 ? 'pb-24' : 'pb-6'"
     >
       <p class="inline-flex flex-wrap items-center justify-center gap-1">
         <span>Crafted with</span>
@@ -210,6 +226,14 @@ async function handleOwnerLogout() {
           Awanbeo
         </a>
         <span class="text-stone-400">• v{{ appVersion }}</span>
+        <span class="text-stone-300">•</span>
+        <a
+          href="/lacak"
+          class="text-stone-400 hover:text-red-600 transition"
+          @click.prevent="navigate('/lacak')"
+        >
+          Lacak Pesanan
+        </a>
         <span class="text-stone-300">•</span>
         <a
           href="/owner"
@@ -242,6 +266,7 @@ async function handleOwnerLogout() {
     <CartCheckoutModal
       :open="isCartOpen"
       @close="isCartOpen = false"
+      @track-order="(code) => navigate(`/order/${encodeURIComponent(code.replace(/^#/, ''))}`)"
     />
   </div>
 </template>

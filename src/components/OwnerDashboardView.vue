@@ -17,6 +17,7 @@ import {
   Store,
   RefreshCw,
   Save,
+  Camera,
 } from '@lucide/vue';
 import { usePesanyStore } from '../store/usePesanyStore';
 import { formatRupiah, formatDateTime, buildCustomerChatUrl } from '../utils/format';
@@ -29,6 +30,8 @@ const {
   updateOrderStatus,
   toggleProductAvailability,
   addProduct,
+  uploadProductImage,
+  updateProductImage,
   deleteProduct,
   saveStoreSettings,
   resetDemoData,
@@ -38,6 +41,7 @@ const activeTab = ref('orders'); // 'orders' | 'menu' | 'settings'
 const statusFilter = ref('all');
 const showAddProduct = ref(false);
 const confirmDeleteId = ref(null);
+const uploadingPhoto = ref(false);
 
 const newProduct = reactive({
   name: '',
@@ -45,6 +49,7 @@ const newProduct = reactive({
   price: '',
   description: '',
   emoji: '🥟',
+  imageUrl: '',
   isPreOrder: false,
   minPoDays: 1,
 });
@@ -89,9 +94,41 @@ async function handleCreateProduct() {
   newProduct.price = '';
   newProduct.description = '';
   newProduct.emoji = '🥟';
+  newProduct.imageUrl = '';
   newProduct.isPreOrder = false;
   showAddProduct.value = false;
   emit('notify', 'Menu baru disimpan');
+}
+
+async function handleNewProductPhoto(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  uploadingPhoto.value = true;
+  try {
+    newProduct.imageUrl = await uploadProductImage(file);
+    emit('notify', 'Foto menu berhasil dikompres & diunggah');
+  } catch (err) {
+    emit('notify', err.message || 'Gagal mengunggah foto');
+  } finally {
+    uploadingPhoto.value = false;
+    event.target.value = '';
+  }
+}
+
+async function handleExistingProductPhoto(productId, event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  uploadingPhoto.value = true;
+  try {
+    const url = await uploadProductImage(file);
+    await updateProductImage(productId, url);
+    emit('notify', 'Foto menu diperbarui');
+  } catch (err) {
+    emit('notify', err.message || 'Gagal memperbarui foto');
+  } finally {
+    uploadingPhoto.value = false;
+    event.target.value = '';
+  }
 }
 
 async function handleSaveSettings() {
@@ -430,6 +467,27 @@ async function handleToggleOpen() {
             class="w-full min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm"
           />
         </div>
+        <div>
+          <label for="new-photo" class="block text-xs font-semibold text-stone-700 mb-1">
+            Foto Menu (Opsional — otomatis dikompres WebP)
+          </label>
+          <div class="flex items-center gap-3">
+            <input
+              id="new-photo"
+              type="file"
+              accept="image/*"
+              :disabled="uploadingPhoto"
+              class="text-xs text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-red-50 file:px-3 file:py-2 file:text-xs file:font-bold file:text-red-700 hover:file:bg-red-100 cursor-pointer"
+              @change="handleNewProductPhoto"
+            />
+            <img
+              v-if="newProduct.imageUrl"
+              :src="newProduct.imageUrl"
+              alt="Preview menu"
+              class="h-10 w-10 rounded-lg object-cover border border-stone-200"
+            />
+          </div>
+        </div>
         <label class="inline-flex items-center gap-2 text-xs font-semibold text-stone-700 cursor-pointer">
           <input v-model="newProduct.isPreOrder" type="checkbox" class="accent-red-600 w-4 h-4" />
           Menu Pre-Order (PO / Custom)
@@ -452,7 +510,27 @@ async function handleToggleOpen() {
           class="flex items-center justify-between gap-3 rounded-2xl bg-white border border-stone-200 p-3.5"
         >
           <div class="flex items-center gap-3 min-w-0">
-            <span class="text-2xl shrink-0" aria-hidden="true">{{ prod.emoji }}</span>
+            <label
+              class="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-stone-100 overflow-hidden cursor-pointer group"
+              title="Ubah foto menu"
+            >
+              <img
+                v-if="prod.imageUrl"
+                :src="prod.imageUrl"
+                :alt="prod.name"
+                class="h-full w-full object-cover"
+              />
+              <span v-else class="text-2xl" aria-hidden="true">{{ prod.emoji }}</span>
+              <span class="absolute inset-0 flex items-center justify-center bg-black/40 text-white opacity-0 group-hover:opacity-100 transition">
+                <Camera class="w-4 h-4" aria-hidden="true" />
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                class="sr-only"
+                @change="handleExistingProductPhoto(prod.id, $event)"
+              />
+            </label>
             <div class="min-w-0">
               <p class="font-bold text-sm text-stone-900 truncate">{{ prod.name }}</p>
               <p class="text-xs text-stone-500 tabular-nums">

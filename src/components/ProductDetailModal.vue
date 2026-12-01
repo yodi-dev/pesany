@@ -87,10 +87,16 @@ function handleAdd() {
     <div v-if="product" class="flex flex-col max-h-[90dvh]">
       <!-- Visual Header -->
       <div
-        class="relative flex items-center justify-center h-40 bg-gradient-to-br"
+        class="relative flex items-center justify-center h-44 bg-gradient-to-br overflow-hidden"
         :class="product.bgClass || 'from-red-50 to-orange-50'"
       >
-        <span class="text-7xl select-none" aria-hidden="true">{{ product.emoji || '🍽️' }}</span>
+        <img
+          v-if="product.imageUrl"
+          :src="product.imageUrl"
+          :alt="product.name"
+          class="h-full w-full object-cover"
+        />
+        <span v-else class="text-7xl select-none" aria-hidden="true">{{ product.emoji || '🍽️' }}</span>
 
         <button
           type="button"

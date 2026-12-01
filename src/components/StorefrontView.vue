@@ -125,7 +125,14 @@ function quickAdd(product) {
               class="relative flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br overflow-hidden"
               :class="product.bgClass || 'from-red-50 to-orange-50'"
             >
-              <span class="text-4xl select-none transition-transform group-hover:scale-110" aria-hidden="true">
+              <img
+                v-if="product.imageUrl"
+                :src="product.imageUrl"
+                :alt="product.name"
+                loading="lazy"
+                class="h-full w-full object-cover transition-transform group-hover:scale-105"
+              />
+              <span v-else class="text-4xl select-none transition-transform group-hover:scale-110" aria-hidden="true">
                 {{ product.emoji || '🍽️' }}
               </span>
               <span

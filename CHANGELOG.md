@@ -2,6 +2,17 @@
 
 Semua perubahan penting pada proyek **Pesany** dicatat di dokumen ini.
 
+## [1.2.0] - 2026-12-01
+### Added
+- **Upload Foto Menu ke Cloudflare R2:**
+  - Kompresi & resize gambar otomatis ke WebP (maks. 800px) di browser ([imageCompress.js](./src/utils/imageCompress.js)) sebelum dikirim ke endpoint `POST /api/owner/upload`.
+  - Penyajian media publik dari R2 via `GET /api/media/*` dengan cache immutable 1 tahun.
+  - Dukungan upload foto saat menambah menu baru maupun memperbarui foto menu yang sudah ada di Dashboard Owner.
+- **PWA (`vite-plugin-pwa`):**
+  - Manifest PWA + ikon (`pwa-192x192.png`, `pwa-512x512.png`, `apple-touch-icon.png`) agar Pesany dapat di-install ke layar utama HP.
+- **Lacak Status Pesanan (`/lacak` & `/order/:orderCode`):**
+  - Endpoint publik `GET /api/store/:slug/orders/:orderCode` dan tampilan [OrderTrackView.vue](./src/components/OrderTrackView.vue) dengan progres 4 tahap (`Menunggu` → `Diproses` → `Diantar` → `Selesai`).
+
 ## [1.1.0] - 2026-11-30
 ### Added
 - **Backend Cloud (Cloudflare Workers + Hono + D1):**
