@@ -2,6 +2,11 @@
 
 Semua perubahan penting pada proyek **Pesany** dicatat di dokumen ini.
 
+## [1.2.6] - 2026-12-01
+### Changed
+- Memindahkan **Keranjang** ke *bottom navigation* (**Order** | **Keranjang** | **Lacak**) di [App.vue](./src/App.vue) dengan badge jumlah item.
+- Menghapus *sticky floating cart bar* di [StorefrontView.vue](./src/components/StorefrontView.vue) serta ikon keranjang di header atas agar tampilan mobile lebih lega dan bersih.
+
 ## [1.2.5] - 2026-12-01
 ### Fixed
 - Memperjelas label jenis layanan di [OrderTrackView.vue](./src/components/OrderTrackView.vue) menjadi `Layanan: Pesan Antar` / `Layanan: Ambil di Toko` agar tidak tertukar dengan status progres `Sedang Diantar`, serta menyesuaikan langkah ke-3 menjadi `Siap Diambil` untuk pesanan ambil di toko.

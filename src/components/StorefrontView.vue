@@ -3,16 +3,15 @@ import { ref, computed } from 'vue';
 import {
   Clock,
   MapPin,
-  ShoppingBag,
   Plus,
   Store,
 } from '@lucide/vue';
 import { usePesanyStore } from '../store/usePesanyStore';
 import { formatRupiah } from '../utils/format';
 
-const emit = defineEmits(['select-product', 'open-cart', 'item-added']);
+const emit = defineEmits(['select-product', 'item-added']);
 
-const { state, cartCount, cartSubtotal, addToCart } = usePesanyStore();
+const { state, addToCart } = usePesanyStore();
 
 const activeCategory = ref('all');
 
@@ -189,33 +188,5 @@ function quickAdd(product) {
           </div>
         </article>
       </div>
-
-    <!-- Sticky Floating Cart Bar (sits cleanly above bottom nav) -->
-    <div
-      v-if="cartCount > 0"
-      class="fixed inset-x-0 bottom-[4.5rem] z-30 px-3 sm:px-4 pointer-events-none"
-    >
-      <div class="mx-auto max-w-lg pointer-events-auto">
-        <button
-          type="button"
-          class="w-full min-h-14 flex items-center justify-between rounded-2xl bg-red-600 px-5 py-3 text-white shadow-xl shadow-red-600/25 hover:bg-red-700 transition cursor-pointer"
-          @click="emit('open-cart')"
-        >
-          <div class="flex items-center gap-3">
-            <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20">
-              <ShoppingBag class="w-5 h-5" />
-            </div>
-            <div class="text-left">
-              <p class="text-xs text-red-100 font-medium">{{ cartCount }} item di keranjang</p>
-              <p class="text-sm font-extrabold tabular-nums">{{ formatRupiah(cartSubtotal) }}</p>
-            </div>
-          </div>
-
-          <span class="rounded-xl bg-white px-3.5 py-2 text-xs font-extrabold text-red-600">
-            Checkout →
-          </span>
-        </button>
-      </div>
-    </div>
   </div>
 </template>

@@ -151,26 +151,8 @@ async function handleOwnerLogout() {
           </div>
         </a>
 
-        <!-- Public Storefront Right Controls -->
-        <div v-if="!isOwnerRoute" class="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            aria-label="Buka keranjang belanja"
-            class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-stone-200 bg-white text-stone-700 hover:border-red-300 hover:text-red-600 active:scale-95 transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
-            @click="isCartOpen = true"
-          >
-            <ShoppingBag class="w-4 h-4" aria-hidden="true" />
-            <span
-              v-if="cartCount > 0"
-              class="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-extrabold text-white tabular-nums"
-            >
-              {{ cartCount }}
-            </span>
-          </button>
-        </div>
-
         <!-- Owner Right Controls -->
-        <div v-else class="flex items-center gap-2 shrink-0">
+        <div v-if="isOwnerRoute" class="flex items-center gap-2 shrink-0">
           <a
             href="/"
             class="inline-flex h-9 items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 text-xs font-bold text-stone-700 hover:bg-stone-50 transition"
@@ -217,7 +199,6 @@ async function handleOwnerLogout() {
       <StorefrontView
         v-else
         @select-product="selectedProduct = $event"
-        @open-cart="isCartOpen = true"
         @item-added="showToast"
       />
     </main>
@@ -225,13 +206,7 @@ async function handleOwnerLogout() {
     <!-- Footer -->
     <footer
       class="border-t border-stone-200 bg-white pt-5 px-4 text-center text-xs text-stone-500 space-y-1.5"
-      :class="
-        isOwnerRoute
-          ? 'pb-6'
-          : !isTrackRoute && cartCount > 0
-            ? 'pb-40'
-            : 'pb-24'
-      "
+      :class="isOwnerRoute ? 'pb-6' : 'pb-24'"
     >
       <p class="inline-flex flex-wrap items-center justify-center gap-1">
         <span>Crafted with</span>
@@ -264,12 +239,12 @@ async function handleOwnerLogout() {
       aria-label="Navigasi Utama"
       class="fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)]"
     >
-      <div class="mx-auto max-w-lg grid grid-cols-2 h-16">
+      <div class="mx-auto max-w-lg grid grid-cols-3 h-16">
         <button
           type="button"
           class="flex flex-col items-center justify-center gap-1 text-xs font-bold transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-red-600"
-          :class="!isTrackRoute ? 'text-red-600' : 'text-stone-500 hover:text-stone-900'"
-          @click="navigate('/')"
+          :class="!isTrackRoute && !isCartOpen ? 'text-red-600' : 'text-stone-500 hover:text-stone-900'"
+          @click="isCartOpen = false; navigate('/')"
         >
           <UtensilsCrossed class="w-5 h-5" aria-hidden="true" />
           <span>Order</span>
@@ -278,14 +253,32 @@ async function handleOwnerLogout() {
         <button
           type="button"
           class="relative flex flex-col items-center justify-center gap-1 text-xs font-bold transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-red-600"
-          :class="isTrackRoute ? 'text-red-600' : 'text-stone-500 hover:text-stone-900'"
-          @click="navigate('/lacak')"
+          :class="isCartOpen || cartCount > 0 ? 'text-red-600' : 'text-stone-500 hover:text-stone-900'"
+          @click="isCartOpen = true"
+        >
+          <div class="relative">
+            <ShoppingBag class="w-5 h-5" aria-hidden="true" />
+            <span
+              v-if="cartCount > 0"
+              class="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-extrabold text-white tabular-nums"
+            >
+              {{ cartCount }}
+            </span>
+          </div>
+          <span>Keranjang</span>
+        </button>
+
+        <button
+          type="button"
+          class="relative flex flex-col items-center justify-center gap-1 text-xs font-bold transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-red-600"
+          :class="isTrackRoute && !isCartOpen ? 'text-red-600' : 'text-stone-500 hover:text-stone-900'"
+          @click="isCartOpen = false; navigate('/lacak')"
         >
           <div class="relative">
             <ClipboardList class="w-5 h-5" aria-hidden="true" />
             <span
               v-if="state.recentOrders?.length"
-              class="absolute -top-1 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-extrabold text-white"
+              class="absolute -top-1 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-stone-700 px-1 text-[9px] font-extrabold text-white tabular-nums"
             >
               {{ state.recentOrders.length }}
             </span>
