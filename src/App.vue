@@ -130,7 +130,7 @@ async function handleOwnerLogout() {
 </script>
 
 <template>
-  <div class="min-h-dvh flex flex-col bg-stone-50 text-stone-900">
+  <div class="min-h-dvh flex flex-col bg-stone-50 text-stone-900 overflow-x-hidden">
     <!-- Top Bar -->
     <header class="sticky top-0 z-40 border-b border-stone-200 bg-white">
       <div class="mx-auto max-w-4xl px-3 sm:px-4 h-14 flex items-center justify-between gap-2">

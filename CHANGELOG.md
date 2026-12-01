@@ -2,6 +2,10 @@
 
 Semua perubahan penting pada proyek **Pesany** dicatat di dokumen ini.
 
+## [1.4.4] - 2026-12-01
+### Fixed
+- Memperbaiki *horizontal overflow* di halaman Pengaturan Toko pada layar HP kecil dengan membatasi lebar `<input type="file">` (`w-full max-w-full overflow-hidden`) di [OwnerDashboardView.vue](./src/components/OwnerDashboardView.vue) dan menambahkan `overflow-x-hidden` pada container utama di [App.vue](./src/App.vue).
+
 ## [1.4.3] - 2026-12-01
 ### Fixed & Improved
 - **Cropper QRIS Presisi (1:1 WYSIWYG):** Memperbaiki perhitungan skala pratinjau di [QrisCropModal.vue](./src/components/QrisCropModal.vue) agar *screenshot* HP yang tinggi tetap muat utuh di `1x`, memperluas rentang zoom hingga `5x`, dan memastikan hasil crop `<canvas>` 100% sama dengan pratinjau, plus tombol **Reset**.

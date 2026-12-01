@@ -587,7 +587,7 @@ async function handleRemoveQris() {
               type="file"
               accept="image/*"
               :disabled="uploadingPhoto"
-              class="text-xs text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-red-50 file:px-3 file:py-2 file:text-xs file:font-bold file:text-red-700 hover:file:bg-red-100 cursor-pointer"
+              class="w-full max-w-full overflow-hidden text-xs text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-red-50 file:px-3 file:py-2 file:text-xs file:font-bold file:text-red-700 hover:file:bg-red-100 cursor-pointer"
               @change="handleNewProductPhoto"
             />
             <img
@@ -890,7 +890,7 @@ async function handleRemoveQris() {
                 type="file"
                 accept="image/*"
                 :disabled="uploadingPhoto"
-                class="text-xs text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-red-50 file:px-3 file:py-2 file:text-xs file:font-bold file:text-red-700 hover:file:bg-red-100 cursor-pointer"
+                class="w-full max-w-full overflow-hidden text-xs text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-red-50 file:px-3 file:py-2 file:text-xs file:font-bold file:text-red-700 hover:file:bg-red-100 cursor-pointer"
                 @change="handleQrisPhoto"
               />
               <div v-if="state.store.qrisImageUrl" class="flex items-center gap-3">
