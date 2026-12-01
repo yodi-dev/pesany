@@ -2,6 +2,11 @@
 
 Semua perubahan penting pada proyek **Pesany** dicatat di dokumen ini.
 
+## [1.3.1] - 2026-12-01
+### Fixed & Added
+- **PWA Khusus Owner (`/owner`):** Menambahkan [owner-manifest.webmanifest](./public/owner-manifest.webmanifest) (`start_url: "/owner"`, nama **Pesany Owner**) serta ikon PWA gelap (`owner-192x192.png`, `owner-512x512.png`, `owner-apple-touch-icon.png`) agar berbeda dari aplikasi pelanggan.
+- Worker [worker/index.js](./worker/index.js) kini meng-intercept rute `/owner` (`run_worker_first`) untuk menyajikan manifest & ikon khusus Owner, sehingga saat di-install di Safari iOS langsung membuka `/owner` alih-alih halaman publik.
+
 ## [1.3.0] - 2026-12-01
 ### Added & Changed
 - **Halaman Publik Bersih:** Menghapus tautan "Masuk Dashboard Owner" dari footer publik ([App.vue](./src/App.vue)) sehingga halaman pelanggan 100% fokus untuk pemesanan (pemilik langsung mengakses `/owner` dan mem-bookmark/install sebagai PWA).

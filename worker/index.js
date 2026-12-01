@@ -838,9 +838,29 @@ app.patch('/api/owner/pin', async (c) => {
   return c.json({ ok: true });
 });
 
-// Serve static SPA assets for all non-API routes
+// Serve static SPA assets for all non-API routes (with dedicated PWA manifest for /owner)
 app.all('*', async (c) => {
   if (c.env?.ASSETS) {
+    if (c.req.path === '/owner' || c.req.path.startsWith('/owner/')) {
+      const indexUrl = new URL('/index.html', c.req.url);
+      const res = await c.env.ASSETS.fetch(new Request(indexUrl.toString()));
+      const html = await res.text();
+      const ownerHtml = html
+        .replace(/href="\/manifest\.webmanifest"/g, 'href="/owner-manifest.webmanifest"')
+        .replace(/href="\/apple-touch-icon\.png"/g, 'href="/owner-apple-touch-icon.png"')
+        .replace(/content="#DC2626"/g, 'content="#1C1917"')
+        .replace(
+          /<title>.*?<\/title>/,
+          '<title>Pesany Owner — Dashboard Toko</title>\n    <meta name="apple-mobile-web-app-title" content="Pesany Owner" />'
+        );
+      return new Response(ownerHtml, {
+        status: 200,
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-cache',
+        },
+      });
+    }
     return c.env.ASSETS.fetch(c.req.raw);
   }
   return c.text('Pesany API Worker', 200);

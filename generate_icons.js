@@ -31,7 +31,7 @@ function makeChunk(type, data) {
   return data ? Buffer.concat([lenBuf, typeBuf, data, crcBuf]) : Buffer.concat([lenBuf, typeBuf, crcBuf]);
 }
 
-function createPng(size) {
+function createPng(size, variant = 'customer') {
   const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(size, 0);
@@ -82,15 +82,29 @@ function createPng(size) {
         raw[idx + 2] = 255;
         raw[idx + 3] = 255;
       } else if (inBase || inSteam) {
-        raw[idx] = 254;
-        raw[idx + 1] = 202;
-        raw[idx + 2] = 202; // #FECACA
+        if (variant === 'owner') {
+          // Chili Red accent on dark charcoal
+          raw[idx] = 220;
+          raw[idx + 1] = 38;
+          raw[idx + 2] = 38;
+        } else {
+          raw[idx] = 254;
+          raw[idx + 1] = 202;
+          raw[idx + 2] = 202; // #FECACA
+        }
         raw[idx + 3] = 255;
       } else {
-        // Chili Red #DC2626
-        raw[idx] = 220;
-        raw[idx + 1] = 38;
-        raw[idx + 2] = 38;
+        if (variant === 'owner') {
+          // Dark Charcoal #1C1917 for Owner app
+          raw[idx] = 28;
+          raw[idx + 1] = 25;
+          raw[idx + 2] = 23;
+        } else {
+          // Chili Red #DC2626 for Customer app
+          raw[idx] = 220;
+          raw[idx + 1] = 38;
+          raw[idx + 2] = 38;
+        }
         raw[idx + 3] = 255;
       }
     }
@@ -107,7 +121,10 @@ function createPng(size) {
 
 const publicDir = path.resolve('public');
 fs.mkdirSync(publicDir, { recursive: true });
-fs.writeFileSync(path.join(publicDir, 'pwa-192x192.png'), createPng(192));
-fs.writeFileSync(path.join(publicDir, 'pwa-512x512.png'), createPng(512));
-fs.writeFileSync(path.join(publicDir, 'apple-touch-icon.png'), createPng(180));
-console.log('Generated PWA icons in public/');
+fs.writeFileSync(path.join(publicDir, 'pwa-192x192.png'), createPng(192, 'customer'));
+fs.writeFileSync(path.join(publicDir, 'pwa-512x512.png'), createPng(512, 'customer'));
+fs.writeFileSync(path.join(publicDir, 'apple-touch-icon.png'), createPng(180, 'customer'));
+fs.writeFileSync(path.join(publicDir, 'owner-192x192.png'), createPng(192, 'owner'));
+fs.writeFileSync(path.join(publicDir, 'owner-512x512.png'), createPng(512, 'owner'));
+fs.writeFileSync(path.join(publicDir, 'owner-apple-touch-icon.png'), createPng(180, 'owner'));
+console.log('Generated Customer & Owner PWA icons in public/');
