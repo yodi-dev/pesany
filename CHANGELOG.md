@@ -2,6 +2,11 @@
 
 Semua perubahan penting pada proyek **Pesany** dicatat di dokumen ini.
 
+## [1.4.2] - 2026-12-01
+### Added & Improved (QRIS Experience)
+- **QRIS Cropper di Owner ([QrisCropModal.vue](./src/components/QrisCropModal.vue)):** Saat mengunggah gambar QRIS di tab **Toko**, pemilik kini bisa menggeser (*drag/touch*) dan memperbesar (*zoom 1x–3x*) dalam bingkai kotak 1:1 untuk memotong bagian QR-nya saja sebelum disimpan sebagai WebP `800×800`.
+- **Tampilan QRIS Lebih Besar & Modal Perbesar di Pembeli ([CartCheckoutModal.vue](./src/components/CartCheckoutModal.vue)):** Preview QRIS di checkout kini berukuran lebih besar (`h-56 w-56` / `sm:h-64 sm:w-64`) dan dapat di-tap / klik tombol **Perbesar QRIS** untuk membuka tampilan penuh agar mudah di-scan atau di-screenshot.
+
 ## [1.4.1] - 2026-12-01
 ### Added & Improved
 - **Upgrade Pembayaran Transfer & QRIS ([0002_payment_fields.sql](./migrations/0002_payment_fields.sql), [OwnerDashboardView.vue](./src/components/OwnerDashboardView.vue), [CartCheckoutModal.vue](./src/components/CartCheckoutModal.vue)):**

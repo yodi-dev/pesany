@@ -15,6 +15,7 @@ import {
   Copy,
   Check,
   Landmark,
+  Maximize2,
 } from '@lucide/vue';
 import { usePesanyStore } from '../store/usePesanyStore';
 import { formatRupiah, buildOrderWhatsAppUrl } from '../utils/format';
@@ -36,12 +37,26 @@ const {
 } = usePesanyStore();
 
 const dialogRef = ref(null);
+const qrisZoomDialogRef = ref(null);
 const step = ref('cart'); // 'cart' | 'checkout' | 'success'
 const createdOrder = ref(null);
 const isSubmitting = ref(false);
 const submitError = ref('');
 const copiedAccount = ref(false);
 let cleanupDismiss = () => {};
+let cleanupQrisDismiss = () => {};
+
+function openQrisZoom() {
+  if (qrisZoomDialogRef.value && !qrisZoomDialogRef.value.open) {
+    qrisZoomDialogRef.value.showModal();
+  }
+}
+
+function closeQrisZoom() {
+  if (qrisZoomDialogRef.value?.open) {
+    qrisZoomDialogRef.value.close();
+  }
+}
 
 async function copyBankAccount() {
   const acc = String(state.store.bankAccountNumber || '').trim();
@@ -73,10 +88,14 @@ onMounted(() => {
   if (dialogRef.value) {
     cleanupDismiss = attachDialogLightDismiss(dialogRef.value);
   }
+  if (qrisZoomDialogRef.value) {
+    cleanupQrisDismiss = attachDialogLightDismiss(qrisZoomDialogRef.value);
+  }
 });
 
 onBeforeUnmount(() => {
   cleanupDismiss();
+  cleanupQrisDismiss();
 });
 
 watch(
@@ -478,15 +497,29 @@ async function submitCheckout() {
             </div>
 
             <!-- QRIS Image -->
-            <div v-if="state.store.qrisImageUrl" class="text-center space-y-1.5 pt-1">
+            <div v-if="state.store.qrisImageUrl" class="text-center space-y-2 pt-1">
               <p class="text-[11px] font-bold uppercase tracking-wider text-stone-500">
-                Atau Scan QRIS
+                Atau Scan QRIS (Tap untuk perbesar)
               </p>
-              <img
-                :src="state.store.qrisImageUrl"
-                alt="QRIS Pembayaran"
-                class="mx-auto max-h-56 w-auto rounded-xl border border-stone-200 bg-white p-2 shadow-xs"
-              />
+              <button
+                type="button"
+                class="mx-auto block rounded-2xl border border-stone-200 bg-white p-2.5 shadow-xs hover:border-red-300 transition cursor-zoom-in"
+                @click="openQrisZoom"
+              >
+                <img
+                  :src="state.store.qrisImageUrl"
+                  alt="QRIS Pembayaran"
+                  class="h-56 w-56 sm:h-64 sm:w-64 object-contain"
+                />
+              </button>
+              <button
+                type="button"
+                class="inline-flex items-center gap-1.5 rounded-lg bg-white border border-stone-200 px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-100 cursor-pointer"
+                @click="openQrisZoom"
+              >
+                <Maximize2 class="w-3.5 h-3.5 text-red-600" aria-hidden="true" />
+                Perbesar QRIS
+              </button>
             </div>
 
             <p v-if="state.store.paymentNote" class="text-xs text-stone-600 leading-relaxed">
@@ -625,6 +658,43 @@ async function submitCheckout() {
           {{ isSubmitting ? 'Menyimpan Pesanan...' : 'Buat Pesanan Sekarang' }}
         </button>
       </div>
+    </div>
+  </dialog>
+
+  <!-- Fullscreen / Large QRIS Zoom Dialog -->
+  <dialog
+    ref="qrisZoomDialogRef"
+    closedby="any"
+    aria-labelledby="qris-zoom-title"
+    class="m-auto w-[calc(100%-1.5rem)] max-w-sm rounded-2xl bg-white p-0 text-stone-900 shadow-2xl border border-stone-200 overflow-hidden"
+  >
+    <div class="flex items-center justify-between border-b border-stone-200 px-4 py-3">
+      <h2 id="qris-zoom-title" class="text-sm font-bold text-stone-900">
+        Scan QRIS • {{ state.store.name }}
+      </h2>
+      <button
+        type="button"
+        aria-label="Tutup perbesar QRIS"
+        class="flex h-8 w-8 items-center justify-center rounded-full hover:bg-stone-100 text-stone-600 cursor-pointer"
+        @click="closeQrisZoom"
+      >
+        <X class="w-4 h-4" />
+      </button>
+    </div>
+
+    <div class="p-5 text-center space-y-3">
+      <img
+        v-if="state.store.qrisImageUrl"
+        :src="state.store.qrisImageUrl"
+        alt="QRIS Pembayaran Ukuran Penuh"
+        class="mx-auto w-full max-w-[300px] aspect-square object-contain rounded-2xl border border-stone-200 bg-white p-2"
+      />
+      <p class="text-sm font-extrabold text-red-600 tabular-nums">
+        Total: {{ formatRupiah(grandTotal) }}
+      </p>
+      <p class="text-xs text-stone-500">
+        Screenshot atau scan langsung dari aplikasi e-wallet / mobile banking kamu.
+      </p>
     </div>
   </dialog>
 </template>

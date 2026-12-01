@@ -23,6 +23,7 @@ import {
 } from '@lucide/vue';
 import { usePesanyStore } from '../store/usePesanyStore';
 import { formatRupiah, formatDateTime, buildCustomerChatUrl } from '../utils/format';
+import QrisCropModal from './QrisCropModal.vue';
 
 const props = defineProps({
   activeTab: { type: String, default: 'orders' },
@@ -50,6 +51,7 @@ const showAddProduct = ref(false);
 const editingProductId = ref(null);
 const confirmDeleteId = ref(null);
 const uploadingPhoto = ref(false);
+const pendingQrisFile = ref(null);
 
 const pinForm = reactive({
   currentPin: '',
@@ -253,19 +255,24 @@ async function handleToggleOpen() {
   emit('notify', state.store.isOpen ? 'Toko dibuka' : 'Toko ditutup');
 }
 
-async function handleQrisPhoto(event) {
+function handleQrisPhoto(event) {
   const file = event.target.files?.[0];
   if (!file) return;
+  pendingQrisFile.value = file;
+  event.target.value = '';
+}
+
+async function handleCroppedQris(croppedFile) {
   uploadingPhoto.value = true;
   try {
-    state.store.qrisImageUrl = await uploadProductImage(file);
+    state.store.qrisImageUrl = await uploadProductImage(croppedFile);
     await saveStoreSettings();
-    emit('notify', 'Gambar QRIS berhasil diperbarui');
+    emit('notify', 'Gambar QRIS berhasil dipotong & diperbarui');
   } catch (err) {
     emit('notify', err.message || 'Gagal mengunggah QRIS');
   } finally {
     uploadingPhoto.value = false;
-    event.target.value = '';
+    pendingQrisFile.value = null;
   }
 }
 
@@ -886,11 +893,11 @@ async function handleRemoveQris() {
                 class="text-xs text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-red-50 file:px-3 file:py-2 file:text-xs file:font-bold file:text-red-700 hover:file:bg-red-100 cursor-pointer"
                 @change="handleQrisPhoto"
               />
-              <div v-if="state.store.qrisImageUrl" class="flex items-center gap-2">
+              <div v-if="state.store.qrisImageUrl" class="flex items-center gap-3">
                 <img
                   :src="state.store.qrisImageUrl"
                   alt="QRIS Toko"
-                  class="h-14 w-14 rounded-xl object-contain border border-stone-200 bg-white p-0.5"
+                  class="h-28 w-28 rounded-xl object-contain border border-stone-200 bg-white p-1 shadow-xs"
                 />
                 <button
                   type="button"
@@ -993,5 +1000,11 @@ async function handleRemoveQris() {
         </button>
       </div>
     </section>
+    <!-- QRIS Cropper Modal -->
+    <QrisCropModal
+      :file="pendingQrisFile"
+      @close="pendingQrisFile = null"
+      @cropped="handleCroppedQris"
+    />
   </div>
 </template>
