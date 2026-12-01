@@ -2,6 +2,12 @@
 
 Semua perubahan penting pada proyek **Pesany** dicatat di dokumen ini.
 
+## [1.4.0] - 2026-12-01
+### Added & Improved (Owner Dashboard)
+- **Kelola Varian Menu:** Pemilik kini bisa menambah, mengedit, dan menghapus varian/ukuran beserta harganya masing-masing langsung di form Tambah/Edit Menu ([OwnerDashboardView.vue](./src/components/OwnerDashboardView.vue) & [worker/index.js](./worker/index.js)).
+- **Omzet Selesai:** Kartu ringkasan omzet kini menghitung pesanan yang berstatus `Selesai` (`completed`) beserta jumlah transaksinya agar pembukuan lebih akurat.
+- **Tombol Salin Alamat:** Menambahkan tombol **Salin** 1-tap pada kartu pesanan antar untuk menyalin nama, no. WA, Dusun/RT/RW, dan patokan rumah.
+
 ## [1.3.2] - 2026-12-01
 ### Changed
 - **Bottom Navigation untuk Owner:** Memindahkan tab **Pesanan**, **Menu**, dan **Toko** ke *bottom navigation bar* di [App.vue](./src/App.vue) agar konsisten mobile-first dengan halaman pelanggan.

@@ -18,6 +18,8 @@ import {
   Pencil,
   KeyRound,
   LogOut,
+  Copy,
+  X,
 } from '@lucide/vue';
 import { usePesanyStore } from '../store/usePesanyStore';
 import { formatRupiah, formatDateTime, buildCustomerChatUrl } from '../utils/format';
@@ -65,6 +67,7 @@ const newProduct = reactive({
   imageUrl: '',
   isPreOrder: false,
   minPoDays: 1,
+  variants: [],
 });
 
 const statusMeta = {
@@ -90,15 +93,43 @@ const stats = computed(() => {
   const activeCount = state.orders.filter((o) =>
     ['pending', 'processing', 'delivering'].includes(o.status)
   ).length;
-  const revenue = state.orders
-    .filter((o) => o.status !== 'cancelled')
-    .reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+  const completedOrders = state.orders.filter((o) => o.status === 'completed');
+  const revenue = completedOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
   return {
     total: state.orders.length,
     activeCount,
+    completedCount: completedOrders.length,
     revenue,
   };
 });
+
+function addVariantRow() {
+  newProduct.variants.push({
+    id: `v${Date.now()}-${newProduct.variants.length + 1}`,
+    name: '',
+    price: '',
+  });
+}
+
+function removeVariantRow(idx) {
+  newProduct.variants.splice(idx, 1);
+}
+
+async function copyOrderAddress(order) {
+  const text = [
+    `${order.customerName} (${order.customerWa})`,
+    order.addressDetail,
+    order.addressLandmark ? `Patokan: ${order.addressLandmark}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  try {
+    await navigator.clipboard.writeText(text);
+    emit('notify', 'Alamat & patokan disalin');
+  } catch {
+    emit('notify', 'Gagal menyalin alamat');
+  }
+}
 
 function resetProductForm() {
   editingProductId.value = null;
@@ -109,6 +140,7 @@ function resetProductForm() {
   newProduct.emoji = '🥟';
   newProduct.imageUrl = '';
   newProduct.isPreOrder = false;
+  newProduct.variants = [];
   showAddProduct.value = false;
 }
 
@@ -121,11 +153,24 @@ function startEditProduct(prod) {
   newProduct.emoji = prod.emoji || '🥟';
   newProduct.imageUrl = prod.imageUrl || '';
   newProduct.isPreOrder = Boolean(prod.isPreOrder);
+  newProduct.variants = (prod.variants || []).map((v) => ({
+    id: v.id,
+    name: v.name,
+    price: String(v.price),
+  }));
   showAddProduct.value = true;
 }
 
 async function handleCreateProduct() {
   if (!newProduct.name.trim() || !newProduct.price) return;
+  const cleanVariants = newProduct.variants
+    .filter((v) => v.name.trim() && Number(v.price) > 0)
+    .map((v, idx) => ({
+      id: v.id || `v${idx + 1}`,
+      name: v.name.trim(),
+      price: Number(v.price),
+    }));
+
   if (editingProductId.value) {
     await updateProduct(editingProductId.value, {
       name: newProduct.name.trim(),
@@ -136,12 +181,13 @@ async function handleCreateProduct() {
       imageUrl: newProduct.imageUrl || '',
       isPreOrder: Boolean(newProduct.isPreOrder),
       minPoDays: newProduct.isPreOrder ? 1 : 0,
+      variants: cleanVariants,
     });
     resetProductForm();
     emit('notify', 'Perubahan menu disimpan');
     return;
   }
-  await addProduct(newProduct);
+  await addProduct({ ...newProduct, variants: cleanVariants });
   resetProductForm();
   emit('notify', 'Menu baru disimpan');
 }
@@ -225,8 +271,8 @@ async function handleToggleOpen() {
         </p>
       </div>
       <div class="rounded-2xl bg-white border border-stone-200 p-3.5 shadow-xs">
-        <p class="text-xs font-medium text-stone-500">Estimasi Omzet</p>
-        <p class="mt-1 text-base sm:text-xl font-extrabold text-stone-900 tabular-nums truncate">
+        <p class="text-xs font-medium text-stone-500">Omzet Selesai ({{ stats.completedCount }})</p>
+        <p class="mt-1 text-base sm:text-xl font-extrabold text-green-700 tabular-nums truncate">
           {{ formatRupiah(stats.revenue) }}
         </p>
       </div>
@@ -312,19 +358,30 @@ async function handleToggleOpen() {
 
           <!-- Delivery & Schedule Info -->
           <div class="rounded-xl bg-stone-50 border border-stone-200/80 p-3 text-xs space-y-1.5">
-            <div class="flex items-start gap-2">
-              <MapPin class="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-              <div>
-                <p v-if="order.deliveryType === 'pickup'" class="font-bold text-stone-800">
-                  Ambil Sendiri di Toko
-                </p>
-                <template v-else>
-                  <p class="font-bold text-stone-800">{{ order.addressDetail }}</p>
-                  <p v-if="order.addressLandmark" class="text-stone-600">
-                    Patokan: <span class="font-semibold text-stone-800">{{ order.addressLandmark }}</span>
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-start gap-2">
+                <MapPin class="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <div>
+                  <p v-if="order.deliveryType === 'pickup'" class="font-bold text-stone-800">
+                    Ambil Sendiri di Toko
                   </p>
-                </template>
+                  <template v-else>
+                    <p class="font-bold text-stone-800">{{ order.addressDetail }}</p>
+                    <p v-if="order.addressLandmark" class="text-stone-600">
+                      Patokan: <span class="font-semibold text-stone-800">{{ order.addressLandmark }}</span>
+                    </p>
+                  </template>
+                </div>
               </div>
+              <button
+                v-if="order.deliveryType === 'delivery'"
+                type="button"
+                class="shrink-0 inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2 py-1 text-[11px] font-bold text-stone-600 hover:bg-stone-100 cursor-pointer"
+                @click="copyOrderAddress(order)"
+              >
+                <Copy class="w-3 h-3" aria-hidden="true" />
+                Salin
+              </button>
             </div>
 
             <div class="flex items-center gap-2 text-stone-600">
@@ -512,6 +569,53 @@ async function handleToggleOpen() {
             />
           </div>
         </div>
+        <!-- Varian / Ukuran Opsional -->
+        <div class="space-y-2 rounded-xl bg-stone-50 border border-stone-200 p-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-stone-700">Varian / Ukuran (Opsional)</span>
+            <button
+              type="button"
+              class="inline-flex items-center gap-1 rounded-lg bg-white border border-stone-200 px-2.5 py-1 text-[11px] font-bold text-red-600 hover:bg-red-50 cursor-pointer"
+              @click="addVariantRow"
+            >
+              <Plus class="w-3 h-3" aria-hidden="true" />
+              Tambah Varian
+            </button>
+          </div>
+          <p v-if="newProduct.variants.length === 0" class="text-[11px] text-stone-500">
+            Kosongkan jika menu hanya punya satu harga.
+          </p>
+          <div v-else class="space-y-2">
+            <div
+              v-for="(v, idx) in newProduct.variants"
+              :key="v.id || idx"
+              class="flex items-center gap-2"
+            >
+              <input
+                v-model="v.name"
+                type="text"
+                placeholder="Mis. Isi 10 pcs / Medium"
+                class="flex-1 min-h-9 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs"
+              />
+              <input
+                v-model="v.price"
+                type="text"
+                inputmode="numeric"
+                placeholder="Harga"
+                class="w-24 min-h-9 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs"
+              />
+              <button
+                type="button"
+                aria-label="Hapus varian"
+                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-stone-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                @click="removeVariantRow(idx)"
+              >
+                <X class="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
+
         <label class="inline-flex items-center gap-2 text-xs font-semibold text-stone-700 cursor-pointer">
           <input v-model="newProduct.isPreOrder" type="checkbox" class="accent-red-600 w-4 h-4" />
           Menu Pre-Order (PO / Custom)

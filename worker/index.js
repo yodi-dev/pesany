@@ -652,14 +652,35 @@ app.post('/api/owner/products', async (c) => {
   const imageUrl = String(body?.imageUrl || '').trim();
   const isPreOrder = body?.isPreOrder ? 1 : 0;
   const minPoDays = Number(body?.minPoDays || (isPreOrder ? 1 : 0));
+  const variants = Array.isArray(body?.variants)
+    ? body.variants
+        .filter((v) => v && String(v.name || '').trim() && Number(v.price) > 0)
+        .map((v, idx) => ({
+          id: String(v.id || `v${idx + 1}`),
+          name: String(v.name).trim(),
+          price: Number(v.price),
+        }))
+    : [];
 
   await c.env.DB.prepare(
     `INSERT INTO products (
       id, store_id, category_id, name, description, price, emoji,
       bg_class, image_url, is_available, is_preorder, min_po_days, variants_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'from-red-50 to-orange-50', ?, 1, ?, ?, '[]')`
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'from-red-50 to-orange-50', ?, 1, ?, ?, ?)`
   )
-    .bind(id, storeId, categoryId, name, description, price, emoji, imageUrl, isPreOrder, minPoDays)
+    .bind(
+      id,
+      storeId,
+      categoryId,
+      name,
+      description,
+      price,
+      emoji,
+      imageUrl,
+      isPreOrder,
+      minPoDays,
+      JSON.stringify(variants)
+    )
     .run();
 
   await purgeStoreCache(c, c.get('storeSlug'));
@@ -678,7 +699,7 @@ app.post('/api/owner/products', async (c) => {
         isAvailable: true,
         isPreOrder: Boolean(isPreOrder),
         minPoDays,
-        variants: [],
+        variants,
       },
     },
     201
@@ -691,6 +712,18 @@ app.patch('/api/owner/products/:id', async (c) => {
   const body = await c.req.json().catch(() => null);
   if (!body) return c.json({ error: 'Payload kosong.' }, 400);
 
+  let variantsJson = null;
+  if (Array.isArray(body.variants)) {
+    const cleanVariants = body.variants
+      .filter((v) => v && String(v.name || '').trim() && Number(v.price) > 0)
+      .map((v, idx) => ({
+        id: String(v.id || `v${idx + 1}`),
+        name: String(v.name).trim(),
+        price: Number(v.price),
+      }));
+    variantsJson = JSON.stringify(cleanVariants);
+  }
+
   await c.env.DB.prepare(
     `UPDATE products SET
       name = COALESCE(?, name),
@@ -701,7 +734,8 @@ app.patch('/api/owner/products/:id', async (c) => {
       image_url = COALESCE(?, image_url),
       is_available = COALESCE(?, is_available),
       is_preorder = COALESCE(?, is_preorder),
-      min_po_days = COALESCE(?, min_po_days)
+      min_po_days = COALESCE(?, min_po_days),
+      variants_json = COALESCE(?, variants_json)
     WHERE id = ? AND store_id = ?`
   )
     .bind(
@@ -714,6 +748,7 @@ app.patch('/api/owner/products/:id', async (c) => {
       typeof body.isAvailable === 'boolean' ? (body.isAvailable ? 1 : 0) : null,
       typeof body.isPreOrder === 'boolean' ? (body.isPreOrder ? 1 : 0) : null,
       body.minPoDays !== undefined ? Number(body.minPoDays) : null,
+      variantsJson,
       productId,
       storeId
     )

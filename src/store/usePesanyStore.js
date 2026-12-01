@@ -521,6 +521,16 @@ export function usePesanyStore() {
   }
 
   async function addProduct(productInput) {
+    const cleanVariants = Array.isArray(productInput.variants)
+      ? productInput.variants
+          .filter((v) => v && String(v.name || '').trim() && Number(v.price) > 0)
+          .map((v, idx) => ({
+            id: v.id || `v${idx + 1}`,
+            name: String(v.name).trim(),
+            price: Number(v.price),
+          }))
+      : [];
+
     if (state.backendMode === 'cloud') {
       const data = await api.createProduct({
         name: productInput.name.trim(),
@@ -531,6 +541,7 @@ export function usePesanyStore() {
         imageUrl: productInput.imageUrl || '',
         isPreOrder: Boolean(productInput.isPreOrder),
         minPoDays: Number(productInput.minPoDays || 1),
+        variants: cleanVariants,
       });
       state.products.unshift(data.product);
       return;
@@ -548,7 +559,7 @@ export function usePesanyStore() {
       isAvailable: true,
       isPreOrder: Boolean(productInput.isPreOrder),
       minPoDays: Number(productInput.minPoDays || 1),
-      variants: [],
+      variants: cleanVariants,
     });
   }
 
