@@ -540,16 +540,93 @@ app.get('/api/owner/me', async (c) => {
     return c.json({ error: 'Toko tidak ditemukan.' }, 404);
   }
 
-  const prodRes = await c.env.DB.prepare(
-    'SELECT * FROM products WHERE store_id = ? ORDER BY created_at DESC'
-  )
-    .bind(storeId)
-    .all();
+  const [catRes, prodRes] = await Promise.all([
+    c.env.DB.prepare(
+      'SELECT id, name, sort_order FROM categories WHERE store_id = ? ORDER BY sort_order ASC'
+    )
+      .bind(storeId)
+      .all(),
+    c.env.DB.prepare(
+      'SELECT * FROM products WHERE store_id = ? ORDER BY created_at DESC'
+    )
+      .bind(storeId)
+      .all(),
+  ]);
 
   return c.json({
     store: mapStorePublic(storeRow),
+    categories: (catRes.results || []).map((r) => ({ id: r.id, name: r.name })),
     products: (prodRes.results || []).map(mapProduct),
   });
+});
+
+app.post('/api/owner/categories', async (c) => {
+  const storeId = c.get('storeId');
+  const body = await c.req.json().catch(() => null);
+  const name = String(body?.name || '').trim();
+  if (!name) return c.json({ error: 'Nama kategori wajib diisi.' }, 400);
+
+  const maxRow = await c.env.DB.prepare(
+    'SELECT COALESCE(MAX(sort_order), 0) AS max_sort FROM categories WHERE store_id = ?'
+  )
+    .bind(storeId)
+    .first();
+
+  const id = `cat-${crypto.randomUUID().slice(0, 8)}`;
+  const sortOrder = Number(maxRow?.max_sort || 0) + 1;
+
+  await c.env.DB.prepare(
+    'INSERT INTO categories (id, store_id, name, sort_order) VALUES (?, ?, ?, ?)'
+  )
+    .bind(id, storeId, name, sortOrder)
+    .run();
+
+  await purgeStoreCache(c, c.get('storeSlug'));
+  return c.json({ category: { id, name } }, 201);
+});
+
+app.patch('/api/owner/categories/:id', async (c) => {
+  const storeId = c.get('storeId');
+  const catId = c.req.param('id');
+  const body = await c.req.json().catch(() => null);
+  const name = String(body?.name || '').trim();
+  if (!name) return c.json({ error: 'Nama kategori wajib diisi.' }, 400);
+
+  await c.env.DB.prepare(
+    'UPDATE categories SET name = ? WHERE id = ? AND store_id = ?'
+  )
+    .bind(name, catId, storeId)
+    .run();
+
+  await purgeStoreCache(c, c.get('storeSlug'));
+  return c.json({ ok: true });
+});
+
+app.delete('/api/owner/categories/:id', async (c) => {
+  const storeId = c.get('storeId');
+  const catId = c.req.param('id');
+
+  const used = await c.env.DB.prepare(
+    'SELECT COUNT(*) AS cnt FROM products WHERE store_id = ? AND category_id = ?'
+  )
+    .bind(storeId, catId)
+    .first();
+
+  if (Number(used?.cnt || 0) > 0) {
+    return c.json(
+      { error: 'Masih ada menu di kategori ini. Pindahkan atau hapus menunya terlebih dahulu.' },
+      400
+    );
+  }
+
+  await c.env.DB.prepare(
+    'DELETE FROM categories WHERE id = ? AND store_id = ?'
+  )
+    .bind(catId, storeId)
+    .run();
+
+  await purgeStoreCache(c, c.get('storeSlug'));
+  return c.json({ ok: true });
 });
 
 app.get('/api/owner/orders', async (c) => {

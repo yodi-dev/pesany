@@ -20,6 +20,7 @@ import {
   LogOut,
   Copy,
   X,
+  Tags,
 } from '@lucide/vue';
 import { usePesanyStore } from '../store/usePesanyStore';
 import { formatRupiah, formatDateTime, buildCustomerChatUrl } from '../utils/format';
@@ -33,11 +34,15 @@ const emit = defineEmits(['notify', 'logout']);
 
 const {
   state,
+  ownerCategories,
   refreshOwnerOrders,
   updateOrderStatus,
   toggleProductAvailability,
   addProduct,
   updateProduct,
+  addCategory,
+  updateCategory,
+  deleteCategory,
   uploadProductImage,
   updateProductImage,
   changeOwnerPin,
@@ -48,10 +53,15 @@ const {
 
 const statusFilter = ref('all');
 const showAddProduct = ref(false);
+const showCategories = ref(false);
 const editingProductId = ref(null);
 const confirmDeleteId = ref(null);
 const uploadingPhoto = ref(false);
 const pendingQrisFile = ref(null);
+const newCategoryName = ref('');
+const editingCatId = ref(null);
+const editingCatName = ref('');
+const categoryError = ref('');
 
 const pinForm = reactive({
   currentPin: '',
@@ -136,7 +146,7 @@ async function copyOrderAddress(order) {
 function resetProductForm() {
   editingProductId.value = null;
   newProduct.name = '';
-  newProduct.categoryId = 'dimsum';
+  newProduct.categoryId = ownerCategories.value[0]?.id || 'dimsum';
   newProduct.price = '';
   newProduct.description = '';
   newProduct.emoji = '🥟';
@@ -144,6 +154,41 @@ function resetProductForm() {
   newProduct.isPreOrder = false;
   newProduct.variants = [];
   showAddProduct.value = false;
+}
+
+async function handleAddCategory() {
+  categoryError.value = '';
+  if (!newCategoryName.value.trim()) return;
+  try {
+    await addCategory(newCategoryName.value);
+    newCategoryName.value = '';
+    emit('notify', 'Kategori baru ditambahkan');
+  } catch (err) {
+    categoryError.value = err.message || 'Gagal menambah kategori.';
+  }
+}
+
+async function handleSaveCategory(catId) {
+  categoryError.value = '';
+  if (!editingCatName.value.trim()) return;
+  try {
+    await updateCategory(catId, editingCatName.value);
+    editingCatId.value = null;
+    editingCatName.value = '';
+    emit('notify', 'Nama kategori diperbarui');
+  } catch (err) {
+    categoryError.value = err.message || 'Gagal memperbarui kategori.';
+  }
+}
+
+async function handleDeleteCategory(catId) {
+  categoryError.value = '';
+  try {
+    await deleteCategory(catId);
+    emit('notify', 'Kategori dihapus');
+  } catch (err) {
+    categoryError.value = err.message || 'Gagal menghapus kategori.';
+  }
 }
 
 function startEditProduct(prod) {
@@ -499,16 +544,117 @@ async function handleRemoveQris() {
 
     <!-- TAB 2: KELOLA MENU -->
     <section v-else-if="props.activeTab === 'menu'" class="space-y-4">
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-base font-bold text-stone-900">Daftar Menu ({{ state.products.length }})</h2>
-        <button
-          type="button"
-          class="min-h-10 inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-700 transition cursor-pointer"
-          @click="showAddProduct ? resetProductForm() : (showAddProduct = true)"
-        >
-          <Plus class="w-4 h-4" />
-          {{ showAddProduct ? 'Tutup Form' : 'Tambah Menu' }}
-        </button>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            class="min-h-10 inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-bold text-stone-700 hover:bg-stone-50 transition cursor-pointer"
+            @click="showCategories = !showCategories; categoryError = ''"
+          >
+            <Tags class="w-4 h-4 text-red-600" aria-hidden="true" />
+            Kategori ({{ ownerCategories.length }})
+          </button>
+          <button
+            type="button"
+            class="min-h-10 inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-700 transition cursor-pointer"
+            @click="showAddProduct ? resetProductForm() : (showAddProduct = true)"
+          >
+            <Plus class="w-4 h-4" />
+            {{ showAddProduct ? 'Tutup Form' : 'Tambah Menu' }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Kelola Kategori Panel -->
+      <div
+        v-if="showCategories"
+        class="rounded-2xl bg-white border border-stone-200 p-4 space-y-3 shadow-xs"
+      >
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-stone-900">Kelola Kategori Menu</h3>
+          <button
+            type="button"
+            aria-label="Tutup panel kategori"
+            class="text-stone-400 hover:text-stone-700 cursor-pointer"
+            @click="showCategories = false"
+          >
+            <X class="w-4 h-4" />
+          </button>
+        </div>
+
+        <form class="flex gap-2" @submit.prevent="handleAddCategory">
+          <label for="new-cat-name" class="sr-only">Nama kategori baru</label>
+          <input
+            id="new-cat-name"
+            v-model="newCategoryName"
+            type="text"
+            required
+            placeholder="Tambah kategori (mis. Minuman)"
+            class="flex-1 min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+          />
+          <button
+            type="submit"
+            class="min-h-10 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-700 cursor-pointer"
+          >
+            Tambah
+          </button>
+        </form>
+
+        <p v-if="categoryError" role="alert" class="text-xs font-semibold text-red-600">
+          {{ categoryError }}
+        </p>
+
+        <ul class="divide-y divide-stone-100">
+          <li
+            v-for="cat in ownerCategories"
+            :key="cat.id"
+            class="py-2 flex items-center justify-between gap-2"
+          >
+            <div v-if="editingCatId === cat.id" class="flex-1 flex items-center gap-2">
+              <input
+                v-model="editingCatName"
+                type="text"
+                class="flex-1 min-h-9 rounded-lg border border-stone-300 px-2.5 py-1 text-xs"
+              />
+              <button
+                type="button"
+                class="min-h-9 rounded-lg bg-red-600 px-2.5 py-1 text-xs font-bold text-white cursor-pointer"
+                @click="handleSaveCategory(cat.id)"
+              >
+                Simpan
+              </button>
+              <button
+                type="button"
+                class="min-h-9 rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-semibold text-stone-600 cursor-pointer"
+                @click="editingCatId = null"
+              >
+                Batal
+              </button>
+            </div>
+            <template v-else>
+              <span class="text-sm font-semibold text-stone-800">{{ cat.name }}</span>
+              <div class="flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-label="Ubah nama kategori"
+                  class="flex h-8 w-8 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 cursor-pointer"
+                  @click="editingCatId = cat.id; editingCatName = cat.name"
+                >
+                  <Pencil class="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Hapus kategori"
+                  class="flex h-8 w-8 items-center justify-center rounded-lg text-stone-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                  @click="handleDeleteCategory(cat.id)"
+                >
+                  <Trash2 class="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </template>
+          </li>
+        </ul>
       </div>
 
       <!-- Form Tambah / Edit Menu -->
@@ -551,10 +697,9 @@ async function handleRemoveQris() {
               v-model="newProduct.categoryId"
               class="w-full min-h-10 rounded-xl border border-stone-300 px-3 py-2 text-sm bg-white"
             >
-              <option value="dimsum">Dimsum</option>
-              <option value="mie">Mie</option>
-              <option value="donat">Donat</option>
-              <option value="custom">Paket & Custom</option>
+              <option v-for="cat in ownerCategories" :key="cat.id" :value="cat.id">
+                {{ cat.name }}
+              </option>
             </select>
           </div>
           <div>

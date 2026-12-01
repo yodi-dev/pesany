@@ -2,6 +2,12 @@
 
 Semua perubahan penting pada proyek **Pesany** dicatat di dokumen ini.
 
+## [1.5.0] - 2026-12-01
+### Added
+- **Kelola Kategori Menu ([worker/index.js](./worker/index.js), [OwnerDashboardView.vue](./src/components/OwnerDashboardView.vue)):**
+  - Endpoint `POST /api/owner/categories`, `PATCH /api/owner/categories/:id`, dan `DELETE /api/owner/categories/:id` (lengkap dengan proteksi jika kategori masih dipakai oleh menu serta *auto-purge* edge cache).
+  - Panel **Kategori** di tab Menu untuk menambah, mengubah nama, dan menghapus kategori, serta dropdown kategori dinamis pada form Tambah/Edit Menu.
+
 ## [1.4.4] - 2026-12-01
 ### Fixed
 - Memperbaiki *horizontal overflow* di halaman Pengaturan Toko pada layar HP kecil dengan membatasi lebar `<input type="file">` (`w-full max-w-full overflow-hidden`) di [OwnerDashboardView.vue](./src/components/OwnerDashboardView.vue) dan menambahkan `overflow-x-hidden` pada container utama di [App.vue](./src/App.vue).

@@ -241,6 +241,7 @@ watch(
     cart: state.cart,
     recentOrders: state.recentOrders,
     store: state.store,
+    categories: state.categories,
     products: state.products,
     orders: state.orders,
     orderSeq: state.orderSeq,
@@ -268,6 +269,10 @@ export function usePesanyStore() {
     state.cart.some((item) => item.isPreOrder)
   );
 
+  const ownerCategories = computed(() =>
+    state.categories.filter((c) => c.id !== 'all')
+  );
+
   async function loadStorefront(slug = DEFAULT_SLUG) {
     state.storeLoading = true;
     try {
@@ -292,6 +297,9 @@ export function usePesanyStore() {
     try {
       const data = await api.getOwnerMe();
       state.store = { ...defaultStoreSettings, ...data.store };
+      if (Array.isArray(data.categories)) {
+        state.categories = [{ id: 'all', name: 'Semua' }, ...data.categories];
+      }
       state.products = data.products;
       state.ownerAuthenticated = true;
       state.backendMode = 'cloud';
@@ -597,6 +605,51 @@ export function usePesanyStore() {
     }
   }
 
+  async function addCategory(name) {
+    const cleanName = String(name || '').trim();
+    if (!cleanName) throw new Error('Nama kategori wajib diisi.');
+    if (state.backendMode === 'cloud') {
+      const data = await api.createCategory(cleanName);
+      state.categories.push(data.category);
+      return data.category;
+    }
+    const cat = { id: `cat-${Date.now()}`, name: cleanName };
+    state.categories.push(cat);
+    return cat;
+  }
+
+  async function updateCategory(categoryId, name) {
+    const cleanName = String(name || '').trim();
+    if (!cleanName) throw new Error('Nama kategori wajib diisi.');
+    const cat = state.categories.find((c) => c.id === categoryId);
+    if (!cat) return;
+    const prev = cat.name;
+    cat.name = cleanName;
+    if (state.backendMode === 'cloud') {
+      try {
+        await api.updateCategory(categoryId, cleanName);
+      } catch (err) {
+        cat.name = prev;
+        throw err;
+      }
+    }
+  }
+
+  async function deleteCategory(categoryId) {
+    if (state.backendMode === 'cloud') {
+      await api.deleteCategory(categoryId);
+    } else {
+      const used = state.products.some((p) => p.categoryId === categoryId);
+      if (used) {
+        throw new Error(
+          'Masih ada menu di kategori ini. Pindahkan atau hapus menunya terlebih dahulu.'
+        );
+      }
+    }
+    const idx = state.categories.findIndex((c) => c.id === categoryId);
+    if (idx !== -1) state.categories.splice(idx, 1);
+  }
+
   async function updateProductImage(productId, imageUrl) {
     return updateProduct(productId, { imageUrl });
   }
@@ -688,6 +741,7 @@ export function usePesanyStore() {
     cartCount,
     cartSubtotal,
     hasPreOrderInCart,
+    ownerCategories,
     loadStorefront,
     checkOwnerSession,
     loginOwner,
@@ -702,6 +756,9 @@ export function usePesanyStore() {
     toggleProductAvailability,
     addProduct,
     updateProduct,
+    addCategory,
+    updateCategory,
+    deleteCategory,
     uploadProductImage,
     updateProductImage,
     changeOwnerPin,

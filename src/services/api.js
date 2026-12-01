@@ -85,6 +85,26 @@ export const api = {
     });
   },
 
+  createCategory(name) {
+    return request('/api/owner/categories', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    });
+  },
+
+  updateCategory(categoryId, name) {
+    return request(`/api/owner/categories/${encodeURIComponent(categoryId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+    });
+  },
+
+  deleteCategory(categoryId) {
+    return request(`/api/owner/categories/${encodeURIComponent(categoryId)}`, {
+      method: 'DELETE',
+    });
+  },
+
   createProduct(payload) {
     return request('/api/owner/products', {
       method: 'POST',
