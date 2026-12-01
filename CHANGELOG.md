@@ -2,6 +2,11 @@
 
 Semua perubahan penting pada proyek **Pesany** dicatat di dokumen ini.
 
+## [1.2.8] - 2026-12-01
+### Performance
+- Menambahkan **Cloudflare Edge Cache (`caches.default`)** selama 30 menit (`s-maxage=1800`, browser `max-age=30`) pada `GET /api/store/:slug` di [worker/index.js](./worker/index.js) untuk meminimalkan *rows read* D1.
+- Menambahkan **Auto-Purge Cache** setiap kali Owner mengubah menu, foto, ketersediaan stok, atau pengaturan toko agar perubahan tetap tampil instan.
+
 ## [1.2.7] - 2026-12-01
 ### Changed
 - Menyeragamkan logo di header [App.vue](./src/App.vue) agar menggunakan ikon mangkuk hangat (`/favicon.svg`) yang sama dengan ikon PWA.

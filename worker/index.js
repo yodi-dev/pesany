@@ -112,10 +112,35 @@ function mapProduct(row) {
 }
 
 // ==========================================
-// PUBLIC STOREFRONT API
+// PUBLIC STOREFRONT API (Edge-Cached + Auto-Purge)
 // ==========================================
 
+function getStoreCacheRequest(c, slug) {
+  const url = new URL(`/api/store/${encodeURIComponent(slug)}`, c.req.url);
+  return new Request(url.toString(), { method: 'GET' });
+}
+
+async function purgeStoreCache(c, slug) {
+  try {
+    const cache = typeof caches !== 'undefined' ? caches.default : null;
+    if (!cache) return;
+    await cache.delete(getStoreCacheRequest(c, slug));
+  } catch {
+    // Ignore cache errors in unsupported local environments
+  }
+}
+
 async function handleGetStore(c, slug) {
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  const cacheReq = cache ? getStoreCacheRequest(c, slug) : null;
+
+  if (cache && cacheReq) {
+    const cached = await cache.match(cacheReq);
+    if (cached) {
+      return cached;
+    }
+  }
+
   const storeRow = await c.env.DB.prepare(
     'SELECT * FROM stores WHERE slug = ? LIMIT 1'
   )
@@ -146,12 +171,26 @@ async function handleGetStore(c, slug) {
 
   const products = (prodRes.results || []).map(mapProduct);
 
-  c.header('Cache-Control', 'public, max-age=60, s-maxage=300');
-  return c.json({
-    store: mapStorePublic(storeRow),
-    categories,
-    products,
-  });
+  const response = c.json(
+    {
+      store: mapStorePublic(storeRow),
+      categories,
+      products,
+    },
+    200,
+    {
+      'Cache-Control': 'public, max-age=30, s-maxage=1800',
+    }
+  );
+
+  if (cache && cacheReq) {
+    const putPromise = cache.put(cacheReq, response.clone()).catch(() => {});
+    if (c.executionCtx?.waitUntil) {
+      c.executionCtx.waitUntil(putPromise);
+    }
+  }
+
+  return response;
 }
 
 app.get('/api/store', (c) => handleGetStore(c, DEFAULT_SLUG));
@@ -481,6 +520,7 @@ app.use('/api/owner/*', async (c, next) => {
     return c.json({ error: 'Sesi berakhir. Silakan login kembali.' }, 401);
   }
   c.set('storeId', session.storeId);
+  c.set('storeSlug', session.slug || DEFAULT_SLUG);
   await next();
 });
 
@@ -622,6 +662,8 @@ app.post('/api/owner/products', async (c) => {
     .bind(id, storeId, categoryId, name, description, price, emoji, imageUrl, isPreOrder, minPoDays)
     .run();
 
+  await purgeStoreCache(c, c.get('storeSlug'));
+
   return c.json(
     {
       product: {
@@ -663,6 +705,8 @@ app.patch('/api/owner/products/:id', async (c) => {
       .bind(body.imageUrl.trim(), productId, storeId)
       .run();
   }
+
+  await purgeStoreCache(c, c.get('storeSlug'));
 
   return c.json({ ok: true });
 });
@@ -706,6 +750,8 @@ app.delete('/api/owner/products/:id', async (c) => {
     .bind(productId, storeId)
     .run();
 
+  await purgeStoreCache(c, c.get('storeSlug'));
+
   return c.json({ ok: true });
 });
 
@@ -740,6 +786,8 @@ app.patch('/api/owner/store', async (c) => {
       storeId
     )
     .run();
+
+  await purgeStoreCache(c, c.get('storeSlug'));
 
   return c.json({ ok: true });
 });
